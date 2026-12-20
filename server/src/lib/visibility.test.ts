@@ -6,8 +6,11 @@ import {
   isKnownAdult,
   isKnownMinor,
   isSearchable,
+  mayAddRelativeTo,
   mayBePublic,
+  mayEditDetails,
   mayShowPhoto,
+  PRIVATE_NAME,
   projectPerson,
   type PersonRecord,
   type Viewer,
@@ -147,5 +150,56 @@ describe("projection for strangers", () => {
     const view = projectPerson(p, { userId: "u1", relatedPersonIds: new Set() }, NOW);
     assert.equal(view.visibility, "FULL");
     assert.equal(view.visibility === "FULL" ? view.bio : null, "mine");
+  });
+});
+
+describe("names in limited views", () => {
+  it("withholds a living person's name from strangers", () => {
+    const view = projectPerson(person({ displayName: "Grace M." }), stranger, NOW);
+    assert.equal(view.visibility, "LIMITED");
+    assert.equal(view.displayName, PRIVATE_NAME);
+  });
+
+  it("withholds a minor's name from anonymous visitors", () => {
+    const view = projectPerson(person({ birthYear: 2016 }), ANONYMOUS, NOW);
+    assert.equal(view.displayName, PRIVATE_NAME);
+  });
+
+  it("keeps a deceased person's name so the tree stays navigable", () => {
+    const view = projectPerson(person({ displayName: "Esther N.", deathYear: 1998 }), stranger, NOW);
+    assert.equal(view.visibility, "LIMITED");
+    assert.equal(view.displayName, "Esther N.");
+  });
+
+  it("shows family the real name", () => {
+    assert.equal(projectPerson(person(), family(["p1"]), NOW).displayName, "Aminah N.");
+  });
+});
+
+describe("write gate", () => {
+  it("lets a signed-in relative add to someone in their family radius", () => {
+    assert.equal(mayAddRelativeTo(person(), family(["p1"])), true);
+  });
+
+  it("refuses strangers and anonymous visitors, even on a public profile", () => {
+    assert.equal(mayAddRelativeTo(person({ privacyTier: "PUBLIC" }), stranger), false);
+    assert.equal(mayAddRelativeTo(person({ privacyTier: "PUBLIC" }), ANONYMOUS), false);
+  });
+
+  it("refuses to grow a locked node, even for family", () => {
+    const locked = person({ lockedAt: new Date("2025-12-01T00:00:00Z") });
+    assert.equal(mayAddRelativeTo(locked, family(["p1"])), false);
+  });
+
+  it("lets only the claimant edit a claimed profile", () => {
+    const p = { ...person({ claimedByUserId: "u2" }), addedByUserId: "u1" };
+    assert.equal(mayEditDetails(p, family(["p1"])), false);
+    assert.equal(mayEditDetails(p, { userId: "u2", relatedPersonIds: new Set() }), true);
+  });
+
+  it("lets whoever added an unclaimed profile correct it", () => {
+    const p = { ...person(), addedByUserId: "u1" };
+    assert.equal(mayEditDetails(p, family([])), true);
+    assert.equal(mayEditDetails(p, stranger), false);
   });
 });

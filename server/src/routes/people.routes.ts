@@ -3,21 +3,51 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { buildViewer } from "../lib/graph";
 import { requireAuth } from "../middleware/auth.middleware";
-import { isSearchable, projectPerson } from "../lib/visibility";
+import {
+  effectiveTier,
+  isSearchable,
+  mayAddRelativeTo,
+  mayEditDetails,
+  projectPerson,
+} from "../lib/visibility";
 
 export const peopleRouter = Router();
 
 const RELATIONSHIP_TYPES = ["PARENT", "SPOUSE", "SIBLING"] as const;
 
-const personInput = z.object({
-  displayName: z.string().min(1).max(120),
-  birthYear: z.number().int().min(1000).max(2200).nullable().optional(),
+const year = z.number().int().min(1000).max(2200);
+
+const personFields = z.object({
+  displayName: z.string().trim().min(1, "Enter a name.").max(120),
+  birthYear: year.nullable().optional(),
   birthYearIsExact: z.boolean().optional(),
-  deathYear: z.number().int().min(1000).max(2200).nullable().optional(),
+  deathYear: year.nullable().optional(),
   deathYearIsExact: z.boolean().optional(),
   bio: z.string().max(2000).nullable().optional(),
   deceasedNotes: z.string().max(2000).nullable().optional(),
 });
+
+/**
+ * Dates must be possible. A birth year in the future also matters for privacy,
+ * not just tidiness: isKnownMinor would read it as a child, and a death year
+ * before the birth year makes "deceased" — which relaxes several rules — a typo
+ * away. So these are rejected at the door.
+ */
+function checkDates(
+  v: { birthYear?: number | null; deathYear?: number | null },
+  ctx: z.RefinementCtx
+) {
+  const thisYear = new Date().getUTCFullYear();
+  if (v.birthYear != null && v.birthYear > thisYear) {
+    ctx.addIssue({ code: "custom", path: ["birthYear"], message: "Birth year can't be in the future." });
+  }
+  if (v.deathYear != null && v.deathYear > thisYear) {
+    ctx.addIssue({ code: "custom", path: ["deathYear"], message: "Year of death can't be in the future." });
+  }
+  if (v.birthYear != null && v.deathYear != null && v.deathYear < v.birthYear) {
+    ctx.addIssue({ code: "custom", path: ["deathYear"], message: "Year of death can't be before the birth year." });
+  }
+}
 
 /**
  * Open search. Every candidate is filtered through isSearchable, which excludes
@@ -64,8 +94,14 @@ peopleRouter.get("/:id", async (req, res, next) => {
     const isMine = !!req.userId && person.claimedByUserId === req.userId && !person.lockedAt;
     res.json({
       person: projectPerson(person, viewer),
-      // Only the claimant learns the stored tier — it is theirs to change.
-      ...(isMine ? { mine: true, privacyTier: person.privacyTier } : { mine: false }),
+      // What the client may offer. The routes re-check; these only shape the UI.
+      canAddRelative: mayAddRelativeTo(person, viewer),
+      canEdit: mayEditDetails(person, viewer),
+      // Only the claimant learns the stored tier — it is theirs to change — and
+      // the effective one, which can be narrower (see effectiveTier).
+      ...(isMine
+        ? { mine: true, privacyTier: person.privacyTier, effectiveTier: effectiveTier(person) }
+        : { mine: false }),
     });
   } catch (err) { next(err); }
 });
@@ -81,17 +117,24 @@ peopleRouter.get("/:id/web", async (req, res, next) => {
     if (!root) return res.status(404).json({ error: "No such profile." });
 
     const viewer = await buildViewer(req.userId ?? null);
+    const rootView = projectPerson(root, viewer);
+
+    // Someone who may not see a profile may not map the family around it
+    // either: the shape of a household is itself personal data. A locked or
+    // limited root returns itself and nothing else.
+    if (rootView.visibility !== "FULL") return res.json({ nodes: [rootView], edges: [] });
+
+    const depth = Math.min(Math.max(Number(req.query.depth) || 2, 1), 3);
     const seen = new Set([root.id]);
     let frontier = [root.id];
-    const edges: { a: string; b: string; type: string; confirmed: boolean }[] = [];
 
-    for (let d = 0; d < 2 && frontier.length; d++) {
+    for (let d = 0; d < depth && frontier.length; d++) {
       const rels = await prisma.relationship.findMany({
         where: { OR: [{ personAId: { in: frontier } }, { personBId: { in: frontier } }] },
+        select: { personAId: true, personBId: true },
       });
       const next: string[] = [];
       for (const r of rels) {
-        edges.push({ a: r.personAId, b: r.personBId, type: r.type, confirmed: r.confirmed });
         for (const id of [r.personAId, r.personBId]) {
           if (!seen.has(id)) { seen.add(id); next.push(id); }
         }
@@ -99,19 +142,38 @@ peopleRouter.get("/:id/web", async (req, res, next) => {
       frontier = next;
     }
 
-    const people = await prisma.person.findMany({ where: { id: { in: [...seen] } } });
+    // Every edge among the people returned — not just the edges walked. Two
+    // people on the outer ring (a grandparent couple, a niece and her mother)
+    // are related to each other by an edge the walk never traverses, and
+    // without it the tree draws a child with one parent and a widow(er).
+    const ids = [...seen];
+    const [people, rels] = await Promise.all([
+      prisma.person.findMany({ where: { id: { in: ids } } }),
+      prisma.relationship.findMany({ where: { personAId: { in: ids }, personBId: { in: ids } } }),
+    ]);
     res.json({
       nodes: people.map((p) => projectPerson(p, viewer)),
-      edges: [...new Map(edges.map((e) => [`${e.a}:${e.b}:${e.type}`, e])).values()],
+      edges: rels.map((r) => ({ a: r.personAId, b: r.personBId, type: r.type, confirmed: r.confirmed })),
     });
   } catch (err) { next(err); }
 });
 
-/** Create your own profile, or a relative you know about. */
+/**
+ * Create your own profile. Other people only enter the graph through
+ * POST /:id/relatives, attached to someone — an unattached node would be
+ * invisible even to the person who made it, and unreachable by its family.
+ */
 peopleRouter.post("/", requireAuth, async (req, res, next) => {
   try {
-    const body = personInput.extend({ claimAsSelf: z.boolean().optional() }).parse(req.body);
-    const { claimAsSelf, ...fields } = body;
+    const fields = personFields.extend({ claimAsSelf: z.boolean().optional() })
+      .superRefine(checkDates)
+      .parse(req.body);
+    delete fields.claimAsSelf;
+
+    const existing = await prisma.person.findFirst({ where: { claimedByUserId: req.userId! } });
+    if (existing) {
+      return res.status(409).json({ error: "You already have a profile.", personId: existing.id });
+    }
 
     const person = await prisma.person.create({
       data: {
@@ -120,12 +182,42 @@ peopleRouter.post("/", requireAuth, async (req, res, next) => {
         // privacyTier is deliberately NOT settable here. Everything starts
         // FAMILY_ONLY (the schema default); going public is a separate,
         // explicit act by the claimant via PATCH /:id/privacy.
-        ...(claimAsSelf ? { claimedByUserId: req.userId!, claimedAt: new Date() } : {}),
+        claimedByUserId: req.userId!,
+        claimedAt: new Date(),
       },
     });
 
     const viewer = await buildViewer(req.userId!);
     res.status(201).json({ person: projectPerson(person, viewer) });
+  } catch (err) { next(err); }
+});
+
+/** Correct a profile's details. Claimant, or the adder of an unclaimed profile. */
+peopleRouter.patch("/:id", requireAuth, async (req, res, next) => {
+  try {
+    const fields = personFields.partial().superRefine(checkDates).parse(req.body);
+
+    const person = await prisma.person.findUnique({ where: { id: req.params.id } });
+    if (!person) return res.status(404).json({ error: "No such profile." });
+
+    const viewer = await buildViewer(req.userId!);
+    if (!mayEditDetails(person, viewer)) {
+      return res.status(403).json({
+        error: person.claimedByUserId
+          ? "Only the person who claimed this profile can edit it."
+          : "Only the person who added this profile can edit it.",
+      });
+    }
+
+    // Re-check dates against the stored values, not just the patch.
+    const merged = { birthYear: person.birthYear, deathYear: person.deathYear, ...fields };
+    const dateCheck = z.object({}).passthrough().superRefine(checkDates).safeParse(merged);
+    if (!dateCheck.success) {
+      return res.status(400).json({ error: dateCheck.error.issues[0]?.message ?? "Those dates don't work." });
+    }
+
+    const updated = await prisma.person.update({ where: { id: person.id }, data: fields });
+    res.json({ person: projectPerson(updated, viewer) });
   } catch (err) { next(err); }
 });
 
@@ -135,13 +227,23 @@ peopleRouter.post("/", requireAuth, async (req, res, next) => {
  */
 peopleRouter.post("/:id/relatives", requireAuth, async (req, res, next) => {
   try {
-    const body = personInput
+    const body = personFields
       .extend({ type: z.enum(RELATIONSHIP_TYPES), direction: z.enum(["FROM", "TO"]).default("FROM") })
+      .superRefine(checkDates)
       .parse(req.body);
     const { type, direction, ...fields } = body;
 
     const anchor = await prisma.person.findUnique({ where: { id: req.params.id } });
     if (!anchor) return res.status(404).json({ error: "No such profile." });
+
+    const viewer = await buildViewer(req.userId!);
+    if (!mayAddRelativeTo(anchor, viewer)) {
+      return res.status(403).json({
+        error: anchor.lockedAt
+          ? "This profile was locked at its subject's request and can't be extended."
+          : "You can only add relatives to people in your own family web.",
+      });
+    }
 
     const relative = await prisma.person.create({
       data: { ...fields, addedByUserId: req.userId! },
@@ -174,9 +276,10 @@ peopleRouter.post("/:id/relatives", requireAuth, async (req, res, next) => {
       });
     }
 
-    const viewer = await buildViewer(req.userId!);
+    // Rebuilt: the new relative is now inside the viewer's radius.
+    const after = await buildViewer(req.userId!);
     res.status(201).json({
-      person: projectPerson(relative, viewer),
+      person: projectPerson(relative, after),
       mergeSuggestions: possibleDuplicates.length,
     });
   } catch (err) { next(err); }
@@ -205,6 +308,10 @@ peopleRouter.patch("/:id/privacy", requireAuth, async (req, res, next) => {
     const viewer = await buildViewer(req.userId!);
     // Note: effectiveTier may still narrow this to FAMILY_ONLY (e.g. a minor, or
     // an unverifiable birth year). The stored value is a request, not a grant.
-    res.json({ person: projectPerson(updated, viewer) });
+    res.json({
+      person: projectPerson(updated, viewer),
+      privacyTier: updated.privacyTier,
+      effectiveTier: effectiveTier(updated),
+    });
   } catch (err) { next(err); }
 });

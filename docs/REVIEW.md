@@ -1,0 +1,57 @@
+# Kinweb review — December 2026
+
+A review of the codebase at `bdc6e4b`, done the way an outside senior consultant would: run the product, try to break it, compare it with the brief, fix what blocks a trial, and leave a clear list of what the team still has to decide.
+
+## Summary
+
+The foundations are better than most early products. The privacy rules are written as code with tests, not as policy. But the review found **two critical privacy holes**, both now fixed: the public could see children's names, and any signed-up stranger could change anyone's family tree. The product's core feature, the family tree itself, didn't exist yet. Profiles were a list of cards. That is now built: a tree view, a web view, and a list view.
+
+**Verdict:** ready for a closed trial with invented or consenting data. Still **not** ready for real families' data until Legal has signed off. The brief says so, and nothing here changes that.
+
+## Findings
+
+Severity: **Critical** means it exposes people's data or lets strangers change it. **High** means it breaks a promise the brief makes. **Medium** means it hurts quality or operations. **Low** is polish.
+
+| # | Severity | Finding | Status |
+|---|---|---|---|
+| 1 | Critical | **Children's and living relatives' names leaked to the public.** A "limited" profile still carried its real name, and `/api/people/:id/web` returned a two-step neighbourhood to anyone. A signed-out visitor to a public profile could read the name of a 10-year-old two steps away. | **Fixed.** Outside their family, living people now show as "Private relative" (the usual genealogy convention). Deceased people keep their names so trees can still be browsed. If a viewer can't see a profile, they can't map the family around it either. 4 new tests. |
+| 2 | Critical | **Any account could write to any tree.** `POST /:id/relatives` checked only that the caller was signed in. A stranger could attach a "parent born in 2030" to anyone, including a profile locked at its subject's request. That's a data-quality problem, and a harassment risk for real families. | **Fixed.** A new write gate (`mayAddRelativeTo`, `mayEditDetails`) allows adding only inside the viewer's own family circle, and never to a locked profile. 5 new tests. |
+| 3 | High | **The removal flow had no user interface.** The brief says it needs "an honest, working flow from day one". The API existed, but nothing in the app linked to it. | **Fixed.** `/remove` and `/remove/:id` work without an account and explain exactly what happens. Every profile and the footer link to it. |
+| 4 | High | **No family tree.** The brief's "daily-use tool" (tree) and "signature moment" (web) were both missing. | **Built.** Generational tree (`FamilyTree`), force-directed web with zoom and "Save as image" (`FamilyWeb`), and a list view. Kinship labels such as "Grandparent" and "Sibling-in-law" are gender-neutral. 11 layout tests. |
+| 5 | High | **The web endpoint dropped edges between people at the edge of the view**, such as a grandparent couple, or a niece and her mother. The tree showed children with one parent. | **Fixed.** The endpoint now returns every edge among the people it returns. |
+| 6 | High | **The privacy toggle could mislead.** It said "Public" whenever the owner asked for it, even when the privacy gate was keeping the profile family-only (for example, no birth year recorded). | **Fixed.** The API now returns the effective visibility, and the UI explains why a profile is held back. |
+| 7 | High | **Known vulnerabilities in production dependencies** (body-parser, qs, react-router, semver). | **Fixed** with a non-breaking `npm audit fix`. zod still needs a major upgrade (v3 → v4). See next steps. |
+| 8 | Medium | **No rate limits.** Login could be brute-forced. The removal endpoint locks a profile immediately and needs no account (the right call), but that means one script could lock the whole graph. | **Fixed** with a small in-memory limiter on login, register and removal. Move it to a shared store (Redis or Postgres) before running more than one API instance. |
+| 9 | Medium | **The JWT secret fell back to `dev-only-change-me` in production.** Anyone who knew it could sign in as any user. | **Fixed.** The API refuses to start in production without a random secret of 32+ characters. |
+| 10 | Medium | **Impossible dates were accepted** (born in 2031, died before birth). This matters for privacy, not just tidiness: a future birth year makes someone count as a minor, and a death year relaxes several rules. | **Fixed.** Validated on create, add and edit. |
+| 11 | Medium | **Orphan profiles.** `POST /api/people` without `claimAsSelf` created a person linked to nobody, invisible even to the person who made it. Users could also claim several "self" profiles. | **Fixed.** One self-profile per account. Everyone else enters the graph attached to a relative. |
+| 12 | Medium | **Typos couldn't be fixed.** Profiles had no way to edit details. | **Fixed.** `PATCH /api/people/:id`, for the claimant, or for whoever added an unclaimed profile. |
+| 13 | Low | UX and accessibility gaps: no keyboard focus styles, no skip link, no page titles, no 404 page, "Failed to fetch" shown as an error, an old search response could overwrite a newer one, and dark mode had unreadable buttons. | **Fixed.** |
+| 14 | Low | `robots` not set. The brief says not to index anything before the privacy model is approved. | **Fixed:** `noindex, nofollow` until Legal signs off. |
+
+## Decisions for the team
+
+These are judgement calls rather than bugs, so they belong to the people named.
+
+1. **Should a public tree show "Private relative" placeholders at all? (Legal + Product)** The public can currently see *that* Amina has a sibling who has a child, but not who they are. Ancestry and MyHeritage do the same. A stricter option is to hide living people completely from non-family. That's a one-line change in `projectPerson`, but it makes public trees look broken.
+2. **Deceased relatives can never be made public. (Product)** Only a claimant can make a profile public, and the dead can't claim. So the "main source of genealogical value" stays family-only forever. Options: let the person who added a deceased profile publish it after a waiting period, or let a majority of linked relatives do so.
+3. **Removal locks first and is reviewed afterwards, with no review tool yet. (Ops)** Wrongly locked profiles need a way back, and `ERASE` requests need someone to actually delete the data. Today both mean editing the database by hand. Someone needs to own this before real users arrive.
+4. **The "family" radius is 3 steps (`FAMILY_DEGREES=3`). (Legal)** That makes second cousins' spouses "family". It's worth confirming that this matches what users will expect "family-only" to mean.
+
+## Recommended next steps, in priority order
+
+1. **Relationship confirmation and claim flows.** The schema has `RelationshipConfirmation` and `ClaimRequest`, but no routes or UI use them. Until these exist, every line in every tree stays "not yet confirmed" (drawn lighter). The invite-to-claim moment is also the growth engine the brief describes.
+2. **Merge review.** Possible duplicates are recorded (`MergeSuggestion`) but no one can review them yet. This is how separate trees join into one web, which is the product's whole idea.
+3. **A moderation console** for removal requests (see decision 3).
+4. **Upgrade zod to v4** to clear the remaining production advisory. The schema code needs small changes.
+5. **Session hardening.** The token sits in `localStorage`, so any XSS bug exposes it. Move it to an `httpOnly` cookie (the server already reads one) once the client and API share a domain.
+6. **Photos.** `photoUrl` is accepted but there's no upload. Uploads also need EXIF stripping and the guardian rule for minors' photos.
+7. **Performance, only when measured.** The bounded breadth-first search is fine at this scale, as the brief says. A recursive CTE is the next step if traversal ever shows up as slow.
+
+## How this was checked
+
+- `npm test -w server`: 28 privacy and permission tests, up from 19.
+- `npm test -w client`: 11 kinship and layout tests, new and added to CI.
+- Typecheck and production build for both workspaces.
+- End-to-end in a real browser against a seeded Postgres: sign up, create a profile, add four relatives, reject a future birth year, switch views with the keyboard, export the web as a PNG, edit details, go public, request removal, see the locked node in the tree, 404 page. Checked at desktop and mobile widths, in light and dark mode.
+- The API was attacked directly as a stranger and as a signed-out visitor. Every hole in the findings table now returns 403, 400 or 429, or shows only "Private relative".
