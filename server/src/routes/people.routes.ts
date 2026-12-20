@@ -33,20 +33,26 @@ const personFields = z.object({
  * before the birth year makes "deceased" — which relaxes several rules — a typo
  * away. So these are rejected at the door.
  */
+function dateError(v: { birthYear?: number | null; deathYear?: number | null }): { path: string; message: string } | null {
+  const thisYear = new Date().getUTCFullYear();
+  if (v.birthYear != null && v.birthYear > thisYear) {
+    return { path: "birthYear", message: "Birth year can't be in the future." };
+  }
+  if (v.deathYear != null && v.deathYear > thisYear) {
+    return { path: "deathYear", message: "Year of death can't be in the future." };
+  }
+  if (v.birthYear != null && v.deathYear != null && v.deathYear < v.birthYear) {
+    return { path: "deathYear", message: "Year of death can't be before the birth year." };
+  }
+  return null;
+}
+
 function checkDates(
   v: { birthYear?: number | null; deathYear?: number | null },
   ctx: z.RefinementCtx
 ) {
-  const thisYear = new Date().getUTCFullYear();
-  if (v.birthYear != null && v.birthYear > thisYear) {
-    ctx.addIssue({ code: "custom", path: ["birthYear"], message: "Birth year can't be in the future." });
-  }
-  if (v.deathYear != null && v.deathYear > thisYear) {
-    ctx.addIssue({ code: "custom", path: ["deathYear"], message: "Year of death can't be in the future." });
-  }
-  if (v.birthYear != null && v.deathYear != null && v.deathYear < v.birthYear) {
-    ctx.addIssue({ code: "custom", path: ["deathYear"], message: "Year of death can't be before the birth year." });
-  }
+  const e = dateError(v);
+  if (e) ctx.addIssue({ code: "custom", path: [e.path], message: e.message });
 }
 
 /**
@@ -211,10 +217,8 @@ peopleRouter.patch("/:id", requireAuth, async (req, res, next) => {
 
     // Re-check dates against the stored values, not just the patch.
     const merged = { birthYear: person.birthYear, deathYear: person.deathYear, ...fields };
-    const dateCheck = z.object({}).passthrough().superRefine(checkDates).safeParse(merged);
-    if (!dateCheck.success) {
-      return res.status(400).json({ error: dateCheck.error.issues[0]?.message ?? "Those dates don't work." });
-    }
+    const bad = dateError(merged);
+    if (bad) return res.status(400).json({ error: bad.message });
 
     const updated = await prisma.person.update({ where: { id: person.id }, data: fields });
     res.json({ person: projectPerson(updated, viewer) });

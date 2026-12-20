@@ -19,7 +19,7 @@ erasureRouter.post("/", async (req, res, next) => {
         personId: z.string().min(1),
         kind: z.enum(["LOCKDOWN", "ERASE"]).default("LOCKDOWN"),
         reason: z.string().max(2000).optional(),
-        contactEmail: z.string().email().optional(),
+        contactEmail: z.email().optional(),
       })
       .parse(req.body);
 

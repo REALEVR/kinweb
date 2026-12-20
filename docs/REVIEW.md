@@ -20,7 +20,7 @@ Severity: **Critical** means it exposes people's data or lets strangers change i
 | 4 | High | **No family tree.** The brief's "daily-use tool" (tree) and "signature moment" (web) were both missing. | **Built.** Generational tree (`FamilyTree`), force-directed web with zoom and "Save as image" (`FamilyWeb`), and a list view. Kinship labels such as "Grandparent" and "Sibling-in-law" are gender-neutral. 11 layout tests. |
 | 5 | High | **The web endpoint dropped edges between people at the edge of the view**, such as a grandparent couple, or a niece and her mother. The tree showed children with one parent. | **Fixed.** The endpoint now returns every edge among the people it returns. |
 | 6 | High | **The privacy toggle could mislead.** It said "Public" whenever the owner asked for it, even when the privacy gate was keeping the profile family-only (for example, no birth year recorded). | **Fixed.** The API now returns the effective visibility, and the UI explains why a profile is held back. |
-| 7 | High | **Known vulnerabilities in production dependencies** (body-parser, qs, react-router, semver). | **Fixed** with a non-breaking `npm audit fix`. zod still needs a major upgrade (v3 → v4). See next steps. |
+| 7 | High | **Known vulnerabilities in production dependencies** (body-parser, qs, react-router, semver). | **Fixed.** A non-breaking `npm audit fix`, then zod upgraded from v3 to v4. `npm audit --omit=dev` now reports 0 vulnerabilities. |
 | 8 | Medium | **No rate limits.** Login could be brute-forced. The removal endpoint locks a profile immediately and needs no account (the right call), but that means one script could lock the whole graph. | **Fixed** with a small in-memory limiter on login, register and removal. Move it to a shared store (Redis or Postgres) before running more than one API instance. |
 | 9 | Medium | **The JWT secret fell back to `dev-only-change-me` in production.** Anyone who knew it could sign in as any user. | **Fixed.** The API refuses to start in production without a random secret of 32+ characters. |
 | 10 | Medium | **Impossible dates were accepted** (born in 2031, died before birth). This matters for privacy, not just tidiness: a future birth year makes someone count as a minor, and a death year relaxes several rules. | **Fixed.** Validated on create, add and edit. |
@@ -43,10 +43,9 @@ These are judgement calls rather than bugs, so they belong to the people named.
 1. **Relationship confirmation and claim flows.** The schema has `RelationshipConfirmation` and `ClaimRequest`, but no routes or UI use them. Until these exist, every line in every tree stays "not yet confirmed" (drawn lighter). The invite-to-claim moment is also the growth engine the brief describes.
 2. **Merge review.** Possible duplicates are recorded (`MergeSuggestion`) but no one can review them yet. This is how separate trees join into one web, which is the product's whole idea.
 3. **A moderation console** for removal requests (see decision 3).
-4. **Upgrade zod to v4** to clear the remaining production advisory. The schema code needs small changes.
-5. **Session hardening.** The token sits in `localStorage`, so any XSS bug exposes it. Move it to an `httpOnly` cookie (the server already reads one) once the client and API share a domain.
-6. **Photos.** `photoUrl` is accepted but there's no upload. Uploads also need EXIF stripping and the guardian rule for minors' photos.
-7. **Performance, only when measured.** The bounded breadth-first search is fine at this scale, as the brief says. A recursive CTE is the next step if traversal ever shows up as slow.
+4. **Session hardening.** The token sits in `localStorage`, so any XSS bug exposes it. Move it to an `httpOnly` cookie (the server already reads one) once the client and API share a domain.
+5. **Photos.** `photoUrl` is accepted but there's no upload. Uploads also need EXIF stripping and the guardian rule for minors' photos.
+6. **Performance, only when measured.** The bounded breadth-first search is fine at this scale, as the brief says. A recursive CTE is the next step if traversal ever shows up as slow.
 
 ## How this was checked
 
