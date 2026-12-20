@@ -49,6 +49,9 @@ jobs:
       - name: Privacy gate tests
         run: npm test -w server
 
+      - name: Client logic tests (kinship, tree layout)
+        run: npm test -w client
+
       - name: Typecheck server
         run: npm run lint -w server
 

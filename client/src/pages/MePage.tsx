@@ -1,13 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { api, type PersonView } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { PersonCard } from "../App";
+import { useTitle } from "../lib/useTitle";
+import { PersonProfile } from "./PersonPage";
 
 export function MePage() {
   const { user, ready } = useAuth();
   const [mine, setMine] = useState<PersonView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useTitle("My family");
 
   useEffect(() => {
     if (!user) return;
@@ -18,32 +20,23 @@ export function MePage() {
 
   if (!ready) return <p className="empty">Loading…</p>;
   if (!user) return <Navigate to="/signin" replace />;
+  if (error) return <p className="err">{error}</p>;
+  if (mine === null) return <p className="empty">Loading…</p>;
 
-  return (
-    <>
-      <h1>Hello, {user.displayName}</h1>
-      <p className="sub">Your place in the web, and everyone you've connected to it.</p>
-      {error && <p className="err">{error}</p>}
-      {mine === null && !error && <p className="empty">Loading…</p>}
-      {mine && mine.length === 0 && <CreateSelf defaultName={user.displayName} />}
-      {mine && mine.length > 0 && (
-        <>
-          <h2 className="h2">Your profile</h2>
-          <div className="list">
-            {mine.map((p) => <PersonCard key={p.id} person={p} />)}
-          </div>
-          <p className="note">
-            Open your profile to add parents, children, a spouse or siblings. Each relative
-            you add becomes part of your family web, and you'll be able to find them in search.
-          </p>
-        </>
-      )}
-    </>
-  );
+  if (mine.length === 0) {
+    return (
+      <>
+        <h1>Welcome, {user.displayName}</h1>
+        <p className="sub">Let's start your family tree. It takes a minute.</p>
+        <CreateSelf defaultName={user.displayName} onCreated={(p) => setMine([p])} />
+      </>
+    );
+  }
+
+  return <PersonProfile personId={mine[0]!.id} intro={<p className="eyebrow">My family</p>} />;
 }
 
-function CreateSelf({ defaultName }: { defaultName: string }) {
-  const navigate = useNavigate();
+function CreateSelf({ defaultName, onCreated }: { defaultName: string; onCreated: (p: PersonView) => void }) {
   const [displayName, setDisplayName] = useState(defaultName);
   const [birthYear, setBirthYear] = useState("");
   const [bio, setBio] = useState("");
@@ -64,7 +57,7 @@ function CreateSelf({ defaultName }: { defaultName: string }) {
           claimAsSelf: true,
         }),
       });
-      navigate(`/p/${d.person.id}`);
+      onCreated(d.person);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -73,29 +66,31 @@ function CreateSelf({ defaultName }: { defaultName: string }) {
 
   return (
     <div className="panel">
-      <h2 className="h2" style={{ marginTop: 0 }}>Step 1 — add yourself</h2>
+      <h2 className="h2">Step 1 of 2 — add yourself</h2>
       <p className="meta">
-        Your profile is the centre of your web. It starts <strong>family-only</strong>: only
-        relatives you're connected to can see it.
+        You're the centre of your tree. Your profile starts <strong>family-only</strong>: only relatives
+        you're connected to can see it. Next, you'll add your parents, children, partner or siblings.
       </p>
       <form className="form" onSubmit={onSubmit}>
         <label>
-          Full name
-          <input type="text" required value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+          Your full name
+          <input type="text" required value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={120} autoComplete="name" />
         </label>
         <label>
-          Birth year <span className="hint">(optional)</span>
-          <input type="number" min={1000} max={2200} value={birthYear}
+          Birth year <span className="hint">(optional — needed later if you want a public profile)</span>
+          <input type="number" inputMode="numeric" min={1900} max={new Date().getFullYear()} value={birthYear}
             onChange={(e) => setBirthYear(e.target.value)} placeholder="e.g. 1990" />
         </label>
         <label>
           A line about you <span className="hint">(optional)</span>
           <textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={2000} />
         </label>
-        {error && <p className="err">{error}</p>}
-        <button type="submit" disabled={busy || !displayName.trim()}>
-          {busy ? "Saving…" : "Create my profile"}
-        </button>
+        {error && <p className="err" role="alert">{error}</p>}
+        <div>
+          <button type="submit" disabled={busy || !displayName.trim()}>
+            {busy ? "Saving…" : "Create my profile"}
+          </button>
+        </div>
       </form>
     </div>
   );

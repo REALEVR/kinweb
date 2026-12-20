@@ -1,16 +1,20 @@
 import { useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import { useTitle } from "../lib/useTitle";
 
 export function SignInPage() {
   const { user, signIn, register } = useAuth();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signin" | "register">("signin");
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState<"signin" | "register">(params.get("mode") === "register" ? "register" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useTitle(mode === "signin" ? "Sign in" : "Create account");
 
   if (user) return <Navigate to="/me" replace />;
 
@@ -65,11 +69,16 @@ export function SignInPage() {
             autoComplete={mode === "signin" ? "current-password" : "new-password"} />
           {mode === "register" && <span className="hint">At least 8 characters.</span>}
         </label>
-        {error && <p className="err">{error}</p>}
+        {error && <p className="err" role="alert">{error}</p>}
         <button type="submit" disabled={busy}>
           {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
         </button>
       </form>
+      {mode === "register" && (
+        <p className="meta auth-fine">
+          Your profile starts family-only. You can hide or delete it, and anything about you, at any time.
+        </p>
+      )}
     </div>
   );
 }

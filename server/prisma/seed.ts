@@ -59,6 +59,20 @@ async function main() {
     privacyTier: "PUBLIC", addedByUserId: amina.id,
   });
 
+  // More deceased ancestors and an in-law, so the tree has real shape: both
+  // grandparent couples, and a daughter-in-law who is Grace's mother.
+  const grandfather = await mk({
+    displayName: "Erisa Kato", birthYear: 1931, deathYear: 1987,
+    bio: "Coffee farmer near Mukono.", privacyTier: "PUBLIC", addedByUserId: amina.id,
+  });
+  const paternalGrandmother = await mk({
+    displayName: "Florence Namusoke", birthYear: 1938, deathYear: 2015,
+    privacyTier: "PUBLIC", addedByUserId: amina.id,
+  });
+  const sisterInLaw = await mk({
+    displayName: "Ruth Akello", birthYear: 1998, addedByUserId: amina.id,
+  });
+
   // Someone who asked to be removed. Stays in the graph so edges resolve; shows
   // nothing.
   const locked = await mk({
@@ -78,6 +92,11 @@ async function main() {
   await rel(father.id, brother.id, "PARENT", true);
   await rel(grandmother.id, mother.id, "PARENT", true);
   await rel(brother.id, niece.id, "PARENT");
+  await rel(sisterInLaw.id, niece.id, "PARENT");
+  await rel(brother.id, sisterInLaw.id, "SPOUSE", true);
+  await rel(grandfather.id, mother.id, "PARENT", true);
+  await rel(grandfather.id, grandmother.id, "SPOUSE", true);
+  await rel(paternalGrandmother.id, father.id, "PARENT", true);
   await rel(mother.id, father.id, "SPOUSE", true);
   await rel(aminaP.id, brother.id, "SIBLING", true);
   await rel(locked.id, father.id, "SIBLING");
@@ -85,7 +104,7 @@ async function main() {
   console.log("Seed complete:");
   console.log({
     signIn: "amina@example.com / password123",
-    people: 7,
+    people: 10,
     demonstrates: [
       "PUBLIC (claimed adult, opted in)",
       "FAMILY_ONLY (default for living relatives)",

@@ -115,6 +115,9 @@ export function isSearchable(p: PersonRecord, viewer: Viewer, now: Date = new Da
   return viewer.relatedPersonIds.has(p.id);
 }
 
+/** What a stranger sees in place of a living, family-only person's name. */
+export const PRIVATE_NAME = "Private relative";
+
 export type PersonView =
   | { id: string; visibility: "LOCKED"; displayName: "[removed]" }
   | {
@@ -154,10 +157,15 @@ export function projectPerson(
 
   if (!full) {
     // Known to exist (an edge points at it) but nothing personal disclosed.
+    // For a living person that includes their name: a name is personal data,
+    // and showing "Grace Mukasa" to a stranger browsing her aunt's public tree
+    // would make "family-only" mean "family-only, except who you are". The
+    // genealogy convention is the same — living people render as "Private".
+    // Deceased people keep their name, which is what makes a tree navigable.
     return {
       id: p.id,
       visibility: "LIMITED",
-      displayName: p.displayName,
+      displayName: isDeceased(p) ? p.displayName : PRIVATE_NAME,
       birthYear: null,
       birthYearIsExact: false,
       deathYear: null,
@@ -184,4 +192,40 @@ export function projectPerson(
     verified: p.verified,
     claimed: p.claimedByUserId !== null,
   };
+}
+
+/* ─── Write gate ────────────────────────────────────────────────────────────
+ * Reads are gated above; writes need a gate too, or anyone with an account can
+ * graft invented relatives onto a stranger's tree — which is both a data-quality
+ * problem and, for a real family, a harassment vector.
+ */
+
+/**
+ * Whether the viewer may attach a new relative to `anchor`. Only people inside
+ * their own family radius (their claimed node and the relatives it reaches) —
+ * and never a locked node, whose subject asked for it to stop growing.
+ */
+export function mayAddRelativeTo(
+  anchor: Pick<PersonRecord, "id" | "privacyTier" | "lockedAt" | "claimedByUserId">,
+  viewer: Viewer
+): boolean {
+  if (viewer.userId === null) return false;
+  if (isLocked(anchor)) return false;
+  if (anchor.claimedByUserId === viewer.userId) return true;
+  return viewer.relatedPersonIds.has(anchor.id);
+}
+
+/**
+ * Whether the viewer may correct a profile's details (name, dates, notes).
+ * A claimed profile belongs to its claimant alone. An unclaimed one may be
+ * corrected by whoever added it — they are the source of what it says.
+ */
+export function mayEditDetails(
+  p: Pick<PersonRecord, "privacyTier" | "lockedAt" | "claimedByUserId"> & { addedByUserId: string | null },
+  viewer: Viewer
+): boolean {
+  if (viewer.userId === null) return false;
+  if (isLocked(p)) return false;
+  if (p.claimedByUserId !== null) return p.claimedByUserId === viewer.userId;
+  return p.addedByUserId === viewer.userId;
 }

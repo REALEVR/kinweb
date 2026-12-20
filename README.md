@@ -6,7 +6,15 @@ Full project brief: [`docs/PROJECT_BRIEF.md`](docs/PROJECT_BRIEF.md).
 
 ## Status
 
-Scaffolded. The data model, the privacy gate, and a bare-bones claim / add-relative / search flow exist and are covered by tests. The force-directed "web" visualisation is not built yet — `PersonPage` currently lists connected relatives as plain cards.
+Working prototype. Sign up, add yourself, add relatives, and browse the family three ways:
+
+- **Family tree:** a generational chart with ancestors above, descendants below, and couples joined. Every card is labelled with its relationship to you ("Grandparent", "Sibling-in-law") and re-centres the tree when selected.
+- **Web:** the force-directed "spider web" from the brief, with pan and zoom, and **Save as image** for sharing.
+- **List:** the same people as cards.
+
+Anyone can ask for a profile about them to be hidden, without an account, at `/remove`.
+
+A full review of the codebase, covering what was found, what was fixed, and the open decisions, is in [`docs/REVIEW.md`](docs/REVIEW.md).
 
 **No real user data should enter this system until Legal has reviewed the brief's privacy section.** That review is a prerequisite in the brief, and nothing here substitutes for it.
 
@@ -17,6 +25,8 @@ The brief calls privacy "the load-bearing wall", so it is built as one. Every re
 | Rule | Where |
 |---|---|
 | New profiles default to **family-only**, never public | schema default + `effectiveTier` |
+| Outside their family, a living person shows as **"Private relative"**, with no name and no dates | `projectPerson` |
+| Only people inside your own family circle can be added to or extended, and never a locked profile | `mayAddRelativeTo`, `mayEditDetails` |
 | Under-18s are **never** public and **never** searchable — by anyone, including family | `isKnownMinor`, `isSearchable` |
 | A minor's photo needs a guardian account attached | `mayShowPhoto` |
 | Anyone can request lockdown **without an account** | `POST /api/erasure` |
@@ -29,14 +39,14 @@ Two decisions worth knowing about, both deliberately conservative:
 - **Unknown birth year is not treated as adult.** We cannot prove a living person with no recorded birth year is over 18, so they cannot go public. The cost is that a claimant supplies a birth year before opting in; deceased profiles — the main genealogical value — are unaffected.
 - **Erasure locks first, adjudicates second.** A wrongly-locked node is a reversible inconvenience; a slowly-locked one exposes someone who asked not to be listed.
 
-`npm test -w server` covers all of the above — 19 cases.
+`npm test -w server` covers all of the above: 28 cases. `npm test -w client` covers the kinship labels and tree layout.
 
 ## Stack
 
 Matches the conventions already used elsewhere in the org, per the brief:
 
-- **Server**: Node, Express, TypeScript, Prisma, Postgres (Neon free tier for hosted trials), JWT auth
-- **Client**: React, Vite, TypeScript, React Router
+- **Server**: Node, Express, TypeScript, Prisma, Postgres (Neon free tier for hosted trials), JWT auth. In production the API refuses to start without a random `JWT_SECRET` of 32+ characters.
+- **Client**: React, Vite, TypeScript, React Router; `d3-force` / `d3-zoom` for the web view (the tree layout is our own, in `client/src/lib/family.ts`)
 
 Deliberately **not** a graph database. The brief calls for a relational store with application-level traversal; a bounded BFS (`server/src/lib/graph.ts`) handles the first hundreds of thousands of profiles. Revisit only if traversal is a measured bottleneck.
 
@@ -58,7 +68,7 @@ npm run dev            # API on :4000, client on :5173
 
 The seed signs in as `amina@example.com` / `password123`. It is throwaway demo data — no real person is represented, and those credentials must not be reused anywhere.
 
-Worth doing once seeded: search as a signed-out visitor. `Nakato` returns a public profile; `Mukasa` returns nothing (living relatives are family-only); `Grace` returns nothing (she is 10).
+Worth doing once seeded: search as a signed-out visitor. `Nakato` returns a public profile. `Mukasa` returns nothing, because living relatives are family-only. `Grace` returns nothing, because she is 10. Open Amina's profile while signed out: her deceased grandparents are named, and every living relative shows as "Private relative". Then sign in as Amina and see the same tree in full.
 
 ## Deployment
 

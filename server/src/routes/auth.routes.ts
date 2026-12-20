@@ -6,7 +6,7 @@ import { hashPassword, signToken, verifyPassword } from "../lib/auth";
 export const authRouter = Router();
 
 const credentials = z.object({
-  email: z.string().email(),
+  email: z.email(),
   password: z.string().min(8, "Use at least 8 characters."),
   displayName: z.string().min(1).max(80).optional(),
 });
