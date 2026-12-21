@@ -16,7 +16,8 @@ const demoPage: Plugin = {
 export default defineConfig({
   plugins: [react(), ...(demo ? [demoPage] : [])],
   // The demo is served from wherever its files are put, so link them relatively.
-  base: demo ? "./" : "/",
+  // Set DEMO_BASE (e.g. /family-tree/) when it lives in a folder of another site.
+  base: demo ? process.env.DEMO_BASE ?? "./" : "/",
   build: demo ? { outDir: "dist-demo", emptyOutDir: true } : {},
   server: {
     port: 5173,
