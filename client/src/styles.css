@@ -197,33 +197,116 @@ a.card:hover { border-color: var(--accent); }
 .ef-me { fill: var(--accent); }
 
 /* ─── Family tree ────────────────────────────────────────────────────────── */
-.tree-scroll {
-  overflow: auto; border: 1px solid var(--line); border-radius: 14px; max-height: 70vh;
+:root { --side-0: #3b7d76; --side-0-soft: #e3f0ee; --side-1: #8c5684; --side-1-soft: #f3e6f1; --lit: #c0752f; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --side-0: #7cc3ba; --side-0-soft: #1d2c2a; --side-1: #d19ac8; --side-1-soft: #2d2130; --lit: #f0a65d; }
+}
+.ftree { border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }
+.ftree-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px;
+  padding: 10px 14px; border-bottom: 1px solid var(--line);
+}
+.ftree-summary { margin: 0; font-size: 13.5px; color: var(--muted); }
+.ftree-summary strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.ftree-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; font-size: 13px; color: var(--muted); }
+.ftree-legend li { display: inline-flex; align-items: center; gap: 7px; }
+.swatch { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+.swatch.side-0 { background: var(--side-0); }
+.swatch.side-1 { background: var(--side-1); }
+
+.ftree-view {
+  position: relative; height: min(68vh, 600px); min-height: 360px; overflow: hidden; cursor: grab;
+  touch-action: none; user-select: none; -webkit-user-select: none;
   background: radial-gradient(circle, var(--line) 1px, transparent 1px) 0 0 / 22px 22px, var(--paper);
 }
-.tree-canvas { position: relative; margin: 0 auto; }
-.tree-links { position: absolute; inset: 0; pointer-events: none; }
-.link { fill: none; stroke: var(--edge); stroke-width: 1.6; }
-.link-couple { stroke: var(--accent); stroke-width: 2.5; }
-.link-sibling { stroke-dasharray: 5 4; }
-.link-unconfirmed { opacity: .55; }
-.tcard {
-  position: absolute; display: flex; flex-direction: column; justify-content: center;
-  padding: 8px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--line);
-  text-decoration: none; color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .04);
-  transition: border-color .15s, box-shadow .15s, transform .15s;
+.ftree-view:active { cursor: grabbing; }
+.ftree-view:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ftree-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.ftree-stage.ftree-gliding { transition: transform .4s cubic-bezier(.2, .7, .2, 1); }
+.ftree-band { position: absolute; left: 0; right: 0; border-radius: 12px; }
+.ftree-band-alt { background: color-mix(in srgb, var(--line) 30%, transparent); }
+.ftree-band-focus { background: color-mix(in srgb, var(--accent-soft) 70%, transparent); }
+.ftree-band-label {
+  position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
+  font-size: 11.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); line-height: 1.35;
 }
-a.tcard:hover { border-color: var(--accent); box-shadow: 0 4px 14px rgb(0 0 0 / .08); transform: translateY(-1px); }
+.ftree-band-focus .ftree-band-label { color: var(--accent); }
+.tree-links { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.ftree-links { animation: ftree-fade .5s ease both; }
+@keyframes ftree-fade { from { opacity: 0; } to { opacity: 1; } }
+.link { fill: none; stroke: var(--edge); stroke-width: 1.7; transition: stroke .2s, opacity .2s, stroke-width .2s; }
+.link-couple { stroke: var(--accent); stroke-width: 2.5; }
+.link-sibling { stroke-dasharray: 6 4; }
+.link-unconfirmed { opacity: .6; stroke-dasharray: 2 4; }
+.link-dim { opacity: .18; }
+.link-lit { stroke: var(--lit); stroke-width: 3.2; opacity: 1; }
+
+.tcard {
+  position: absolute; display: flex; align-items: center; gap: 11px;
+  padding: 8px 12px 8px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--line);
+  text-decoration: none; color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .05), 0 2px 8px rgb(0 0 0 / .03);
+  transition: left .45s cubic-bezier(.2, .7, .2, 1), top .45s cubic-bezier(.2, .7, .2, 1),
+    border-color .15s, box-shadow .15s, opacity .2s, transform .15s;
+  -webkit-user-drag: none;
+}
+.tcard.side-0 { box-shadow: inset 0 3px 0 var(--side-0), 0 1px 2px rgb(0 0 0 / .05); }
+.tcard.side-1 { box-shadow: inset 0 3px 0 var(--side-1), 0 1px 2px rgb(0 0 0 / .05); }
+a.tcard:hover, a.tcard:focus-visible { border-color: var(--accent); transform: translateY(-1px); }
+a.tcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tcard-body { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.tcard-avatar {
+  position: relative; flex: none; width: 42px; height: 42px; border-radius: 50%;
+  display: grid; place-items: center; font-weight: 700; font-size: 14.5px; letter-spacing: .02em;
+  background: var(--accent-soft); color: var(--accent);
+}
+.tcard-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.side-0 .tcard-avatar { background: var(--side-0-soft); color: var(--side-0); }
+.side-1 .tcard-avatar { background: var(--side-1-soft); color: var(--side-1); }
+.tcard-joined {
+  position: absolute; right: -1px; bottom: -1px; width: 13px; height: 13px; border-radius: 50%;
+  background: var(--ok); border: 2.5px solid var(--card);
+}
 .tcard-rel { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tcard-name { font-weight: 600; font-size: 14px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-0 .tcard-rel { color: var(--side-0); }
+.side-1 .tcard-rel { color: var(--side-1); }
+.tcard-name { font-weight: 600; font-size: 14.5px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tcard-meta { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tcard-focus { border: 2px solid var(--accent); background: var(--accent-soft); }
+.tcard-focus { border: 2px solid var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 14%, transparent), 0 6px 18px rgb(0 0 0 / .08); }
+.tcard-focus .tcard-avatar { background: var(--accent); color: var(--on-accent); }
 .tcard-limited { border-style: dashed; background: var(--paper); }
 .tcard-limited .tcard-name { color: var(--muted); }
-.tcard-deceased { border-left: 3px solid var(--edge); }
-.tcard-locked { border-style: dashed; background: transparent; color: var(--locked); }
+.tcard-limited .tcard-avatar { background: transparent; border: 1.5px dashed var(--edge); color: var(--muted); }
+.tcard-deceased .tcard-avatar { filter: grayscale(.55); }
+.tcard-locked { border-style: dashed; background: transparent; color: var(--locked); box-shadow: none; }
 .tcard-locked .tcard-name { font-style: italic; color: var(--locked); }
 .tcard-locked .tcard-rel { color: var(--locked); }
+.tcard-locked .tcard-avatar { background: transparent; border: 1.5px dashed var(--locked); color: var(--locked); }
+.tcard-dim { opacity: .3; }
+.tcard-lit:not(.tcard-focus) { border-color: var(--lit); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lit) 25%, transparent), 0 6px 16px rgb(0 0 0 / .08); }
+
+.ftree-controls {
+  position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; padding: 5px;
+  background: color-mix(in srgb, var(--card) 88%, transparent); border: 1px solid var(--line); border-radius: 12px;
+  backdrop-filter: blur(6px); box-shadow: 0 2px 10px rgb(0 0 0 / .06); cursor: default;
+}
+.ftree-controls .btn-sm { min-width: 34px; padding: 5px 10px; background: var(--card); }
+.ftree-hint { position: absolute; left: 14px; bottom: 12px; margin: 0; font-size: 12px; color: var(--muted); pointer-events: none; }
+.ftree-path {
+  margin: 0; padding: 11px 14px; border-top: 1px solid var(--line); font-size: 14px; min-height: 46px;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+}
+.ftree-path strong { color: var(--lit); text-transform: uppercase; font-size: 12px; letter-spacing: .07em; }
+.ftree-path .muted { color: var(--muted); }
+.ftree-chain em { font-style: normal; color: var(--muted); }
+.ftree-arrow { color: var(--lit); margin: 0 7px; font-weight: 700; }
+@media (max-width: 640px) {
+  .ftree-view { height: 62vh; }
+  .ftree-hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tcard, .ftree-stage.ftree-gliding, .link { transition: none; }
+  .ftree-links { animation: none; }
+}
 
 /* ─── Family web ─────────────────────────────────────────────────────────── */
 .web { border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }

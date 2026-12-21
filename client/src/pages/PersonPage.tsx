@@ -182,12 +182,7 @@ export function PersonProfile({ personId, intro, refreshKey = 0 }: {
         {nodes.length <= 1 ? (
           <EmptyFamily name={name} canAdd={profile.canAddRelative} onAdd={() => setPanel("add")} />
         ) : view === "tree" ? (
-          <>
-            <FamilyTree focusId={person.id} nodes={nodes} edges={edges} />
-            {edges.some((e) => !e.confirmed) && (
-              <p className="hint tree-caption">Fainter lines are relationships nobody has confirmed yet. See the List view for who still needs to.</p>
-            )}
-          </>
+          <FamilyTree focusId={person.id} nodes={nodes} edges={edges} />
         ) : view === "web" ? (
           <FamilyWeb focusId={person.id} focusName={person.displayName} nodes={nodes} edges={edges} />
         ) : (

@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { directRelation, kinshipLabels, layoutTree, type Edge } from "./family";
+import { directRelation, familySides, generationLabel, kinshipLabels, layoutTree, relationPath, type Edge } from "./family";
 
 // The seed family, by role: amina's parents are joseph + sarah; sarah's parents
 // are erisa + esther; joseph's mother is florence; david is amina's brother,
@@ -103,5 +103,49 @@ describe("tree layout", () => {
     const solo = layoutTree("x", ["x"], []);
     assert.equal(solo.nodes.size, 1);
     assert.ok(solo.width > 0 && solo.height > 0);
+  });
+});
+
+describe("relationPath", () => {
+  it("walks from the focus to a relative, one relationship at a time", () => {
+    assert.deepEqual(relationPath("amina", "esther", edges), [
+      { from: "amina", to: "sarah", step: "parent" },
+      { from: "sarah", to: "esther", step: "parent" },
+    ]);
+    assert.deepEqual(relationPath("amina", "grace", edges)?.map((l) => l.step), ["sibling", "child"]);
+  });
+
+  it("is empty for the focus and null for someone not connected", () => {
+    assert.deepEqual(relationPath("amina", "amina", edges), []);
+    assert.equal(relationPath("amina", "nobody", edges), null);
+  });
+});
+
+describe("familySides", () => {
+  const { parents, sideOf } = familySides("amina", edges, (id) => (id === "joseph" ? 0 : 1));
+  it("puts each parent's own relatives on that parent's side", () => {
+    assert.deepEqual(parents, ["joseph", "sarah"]);
+    assert.equal(sideOf.get("florence"), 0);
+    assert.equal(sideOf.get("withheld"), 0);
+    assert.equal(sideOf.get("esther"), 1);
+    assert.equal(sideOf.get("erisa"), 1);
+  });
+
+  it("colours no sides when more than two parents are in view", () => {
+    const extra = [...edges, { a: "someone", b: "amina", type: "PARENT" }];
+    assert.deepEqual(familySides("amina", extra).parents, []);
+  });
+
+  it("leaves shared relatives and the focus's own household on neither side", () => {
+    for (const id of ["amina", "david", "grace", "ruth"]) assert.equal(sideOf.has(id), false, id);
+  });
+});
+
+describe("generationLabel", () => {
+  it("names rows relative to the focus", () => {
+    assert.equal(generationLabel(-2, "Amina"), "Grandparents' generation");
+    assert.equal(generationLabel(0, "Amina"), "Amina's generation");
+    assert.equal(generationLabel(1, "Amina"), "Children's generation");
+    assert.equal(generationLabel(-5, "Amina"), "5 generations up");
   });
 });
