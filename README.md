@@ -88,3 +88,10 @@ To try confirmation and claiming: sign in as David, and his grandparents' relati
 Client is a static Vite SPA and deploys to Vercel — set root directory to `client`, and `VITE_API_BASE_URL` to the API's public URL. `client/vercel.json` handles SPA routing.
 
 The API needs a normal always-on host (Render/Railway/Fly free tiers all work) and a Neon Postgres URL. Use Neon's **pooled** connection string for the app and the **direct** one for `prisma migrate`.
+
+## Demo build
+
+`npm run build:demo -w client` builds a standalone copy of the app into `client/dist-demo/`. It needs no server: it answers from `client/src/demo/snapshot.json`, which is a recording of the seed's invented families as each sample account (Amina, David, the moderator, and a signed-out visitor) is allowed to see them. A banner on every page says that the families are invented and nothing is saved, and lets visitors switch accounts. Every change is turned down with a note.
+
+To refresh the snapshot after changing the seed or the API, reset the database, start the API (`npm run dev`), then run `npm run demo:snapshot -w client`.
+

@@ -1,6 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, MemoryRouter, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { AuthProvider } from "./lib/auth";
 import { ClaimPage } from "./pages/ClaimPage";
@@ -13,10 +13,14 @@ import { RemovePage } from "./pages/RemovePage";
 import { SignInPage } from "./pages/SignInPage";
 import "./styles.css";
 
+// The demo is served as a single page with no server behind it, so it keeps
+// its routes in memory rather than in the address bar.
+const Router = import.meta.env.VITE_DEMO ? MemoryRouter : BrowserRouter;
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <AuthProvider>
-      <BrowserRouter>
+      <Router>
         <Routes>
           <Route element={<Layout />}>
             <Route path="/" element={<HomePage />} />
@@ -30,7 +34,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
-      </BrowserRouter>
+      </Router>
     </AuthProvider>
   </React.StrictMode>
 );

@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import { DemoBanner } from "./DemoBanner";
 
 export function Layout() {
   const { user, ready, signOut } = useAuth();
@@ -20,6 +21,7 @@ export function Layout() {
   return (
     <>
       <a href="#main" className="skip">Skip to content</a>
+      {import.meta.env.VITE_DEMO && <DemoBanner />}
       <header className="topbar">
         <div className="topbar-inner">
           <Link to="/" className="brand">

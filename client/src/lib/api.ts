@@ -16,6 +16,16 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (import.meta.env.VITE_DEMO) {
+    // The demo build has no server: answer from the recorded sample families.
+    const { demoFetch } = await import("../demo/mockApi");
+    const { status, body } = await demoFetch(path, init, token);
+    if (status >= 400) {
+      const b = body as Record<string, unknown>;
+      throw new ApiError((b.error as string | undefined) ?? "Something went wrong. Please try again.", status, b);
+    }
+    return body as T;
+  }
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {

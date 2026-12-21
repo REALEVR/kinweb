@@ -22,6 +22,12 @@
     color-scheme: dark;
   }
 }
+:root[data-theme="dark"] {
+    --ink: #f0ece4; --muted: #a8a195; --line: #38332c;
+    --paper: #171613; --card: #211f1b; --accent: #c9a07a; --accent-soft: #2e271f;
+    --edge: #6d6458; --locked: #6c665d; --ok: #6cc08a; --err: #ef8a7f; --on-accent: #1b1a17;
+    color-scheme: dark;
+  }
 * { box-sizing: border-box; }
 html { scroll-padding-top: 72px; }
 body {
@@ -201,6 +207,7 @@ a.card:hover { border-color: var(--accent); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { --side-0: #7cc3ba; --side-0-soft: #1d2c2a; --side-1: #d19ac8; --side-1-soft: #2d2130; --lit: #f0a65d; }
 }
+:root[data-theme="dark"] { --side-0: #7cc3ba; --side-0-soft: #1d2c2a; --side-1: #d19ac8; --side-1-soft: #2d2130; --lit: #f0a65d; }
 .ftree { border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }
 .ftree-bar {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px;
@@ -419,3 +426,19 @@ button.btn-sm, .btn-sm { padding: 6px 12px; font-size: 13.5px; }
   .topbar-inner { flex-wrap: wrap; row-gap: 4px; }
   .nav a { padding: 6px 8px; }
 }
+
+/* ─── Demo build ─────────────────────────────────────────────────────────── */
+.demo-banner { background: #2d4a47; color: #f4f1ea; font-size: 14px; }
+.demo-inner {
+  max-width: 1040px; margin: 0 auto; padding: 8px 20px; display: flex; flex-wrap: wrap;
+  align-items: center; justify-content: space-between; gap: 6px 16px;
+}
+.demo-banner p { margin: 0; }
+.demo-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.demo-switch span { opacity: .8; margin-right: 2px; }
+.demo-switch button {
+  background: transparent; color: inherit; border: 1px solid rgb(255 255 255 / .35);
+  padding: 5px 11px; min-height: 32px; font-size: 13.5px; border-radius: 999px;
+}
+.demo-switch button:hover:not(:disabled) { border-color: #fff; filter: none; }
+.demo-switch button.demo-on { background: #f4f1ea; color: #2d4a47; border-color: #f4f1ea; font-weight: 600; }
