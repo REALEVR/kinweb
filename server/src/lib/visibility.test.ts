@@ -11,6 +11,8 @@ import {
   mayBePublic,
   mayEditDetails,
   mayInviteToClaim,
+  mayShowAsMergeCandidate,
+  maySpeakForInMerge,
   mayShowPhoto,
   PRIVATE_NAME,
   projectPerson,
@@ -223,5 +225,31 @@ describe("claiming", () => {
     assert.equal(mayInviteToClaim(person(), family(["p1"]), NOW), true);
     assert.equal(mayInviteToClaim(person(), stranger, NOW), false);
     assert.equal(mayInviteToClaim(person(), ANONYMOUS, NOW), false);
+  });
+});
+
+describe("merge review", () => {
+  it("lets only the claimant speak for a claimed profile", () => {
+    assert.equal(maySpeakForInMerge(person({ claimedByUserId: "u2" }), family(["p1"])), false);
+    assert.equal(maySpeakForInMerge(person({ claimedByUserId: "u1" }), family([])), true);
+  });
+
+  it("lets family speak for an unclaimed profile, and nobody for a locked one", () => {
+    assert.equal(maySpeakForInMerge(person(), family(["p1"])), true);
+    assert.equal(maySpeakForInMerge(person(), stranger), false);
+    assert.equal(maySpeakForInMerge(person({ lockedAt: new Date("2025-12-01T00:00:00Z") }), family(["p1"])), false);
+  });
+
+  it("never surfaces a living stranger as a duplicate", () => {
+    assert.equal(mayShowAsMergeCandidate(person(), stranger, NOW), false);
+  });
+
+  it("can surface a deceased stranger, whose name is visible anyway", () => {
+    assert.equal(mayShowAsMergeCandidate(person({ deathYear: 1998 }), stranger, NOW), true);
+  });
+
+  it("surfaces family and public profiles", () => {
+    assert.equal(mayShowAsMergeCandidate(person(), family(["p1"]), NOW), true);
+    assert.equal(mayShowAsMergeCandidate(person({ privacyTier: "PUBLIC" }), stranger, NOW), true);
   });
 });

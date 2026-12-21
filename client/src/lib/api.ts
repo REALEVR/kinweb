@@ -120,6 +120,28 @@ export interface ProfileResponse {
   effectiveTier?: string;
 }
 
+/** One profile in a possible-duplicate pair, as the viewer may see it. */
+export interface MergeSideView {
+  person: PersonView;
+  claimed: boolean;
+  relatives: { relation: string; id: string; displayName: string }[];
+}
+
+export type MergeSideKey = "A" | "B";
+
+export interface MergeSuggestionView {
+  id: string;
+  score: number;
+  sharedRelatives: number;
+  a: MergeSideView;
+  b: MergeSideView;
+  /** The profiles this user may speak for. */
+  mySides: MergeSideKey[];
+  approvedByMe: boolean;
+  /** The profiles someone has already said "same person" for. */
+  covered: MergeSideKey[];
+}
+
 export function lifespan(p: PersonView): string | null {
   if (p.visibility !== "FULL") return null;
   if (!p.birthYear && !p.deathYear) return null;

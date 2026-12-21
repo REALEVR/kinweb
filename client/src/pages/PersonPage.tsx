@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   api, firstName, initials, isPrivate, lifespan,
   type PersonRelationship, type PersonView, type ProfileResponse, type WebEdge,
@@ -43,6 +43,7 @@ export function PersonProfile({ personId, intro, refreshKey = 0 }: {
   const [panel, setPanel] = useState<"add" | "edit" | "invite" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const view: View = (["tree", "web", "list"] as const).find((v) => v === params.get("view")) ?? "tree";
 
   const load = useCallback(() => {
@@ -52,9 +53,17 @@ export function PersonProfile({ personId, intro, refreshKey = 0 }: {
       api<{ nodes: PersonView[]; edges: WebEdge[] }>(`/api/people/${personId}/web`)
         .catch(() => ({ nodes: [] as PersonView[], edges: [] as WebEdge[] })),
     ])
-      .then(([p, w]) => { setProfile(p); setNodes(w.nodes); setEdges(w.edges); })
+      .then(([p, w]) => {
+        // A merged duplicate answers with the profile it was merged into: put
+        // that one's address in the bar, so links and reloads use it.
+        if (p.person.id !== personId) {
+          navigate({ pathname: `/p/${p.person.id}`, search: window.location.search }, { replace: true });
+          return;
+        }
+        setProfile(p); setNodes(w.nodes); setEdges(w.edges);
+      })
       .catch((e: Error) => setError(e.message));
-  }, [personId]);
+  }, [personId, navigate]);
 
   // Reload when the signed-in user changes: what they may see changes with it.
   useEffect(() => { setPanel(null); setNotice(null); load(); }, [load, user?.id]);
@@ -362,7 +371,7 @@ function AddRelative({ anchor, onAdded, onClose }: {
       onAdded(
         `${d.person.displayName} added as ${name}'s ${RELATION_LABEL[relation].toLowerCase()}.` +
           (d.mergeSuggestions > 0
-            ? " Someone with the same name is already on Kinweb, so we've flagged a possible duplicate for review."
+            ? " They may already be on Kinweb — compare them under “Possible duplicates” on My family."
             : "")
       );
     } catch (err) {

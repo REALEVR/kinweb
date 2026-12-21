@@ -14,6 +14,8 @@ Working prototype. Sign up, add yourself, add relatives, and browse the family t
 
 Relatives **confirm** each relationship. Unconfirmed lines are drawn lighter, and **My family** lists what's waiting on you. Anyone can **invite** a relative to claim the profile they made for them, with a link that works once and can be sent on WhatsApp or by email.
 
+When the same person has been added twice, by different relatives, Kinweb spots it and asks the family: **My family** shows the two profiles side by side to compare. A merge needs a yes for each profile, from the person themselves or their family. Someone who signed up before being invited can **combine** their own profile with the one their family made.
+
 Anyone can ask for a profile about them to be hidden, without an account, at `/remove`.
 
 A full review of the codebase, covering what was found, what was fixed, and the open decisions, is in [`docs/REVIEW.md`](docs/REVIEW.md).
@@ -34,7 +36,9 @@ The brief calls privacy "the load-bearing wall", so it is built as one. Every re
 | Anyone can request lockdown **without an account** | `POST /api/erasure` |
 | A locked node discloses nothing but keeps its edges | `projectPerson` |
 | Cause-of-death stays freeform text, never structured health data | `Person.deceasedNotes` |
-| Merge suggestions are surfaced, never auto-applied | `MergeSuggestion.status` |
+| Duplicates are merged only with a yes for **each** profile, never automatically | `maySpeakForInMerge`, `approveSuggestion` |
+| A possible duplicate is never shown if it would reveal a living stranger | `mayShowAsMergeCandidate` |
+| A merge never widens visibility, and a locked profile can't be merged | `planFields`, `mergeBlock` |
 | A relationship is confirmed by the people in it, or by enough close relatives, never by one person alone | `confirmationState` |
 | Only living adults (or people of unknown age) can claim a profile, and only through an invite from family | `mayBeClaimed`, `mayInviteToClaim` |
 
@@ -43,7 +47,7 @@ Two decisions worth knowing about, both deliberately conservative:
 - **Unknown birth year is not treated as adult.** We cannot prove a living person with no recorded birth year is over 18, so they cannot go public. The cost is that a claimant supplies a birth year before opting in; deceased profiles — the main genealogical value — are unaffected.
 - **Erasure locks first, adjudicates second.** A wrongly-locked node is a reversible inconvenience; a slowly-locked one exposes someone who asked not to be listed.
 
-`npm test -w server` covers all of the above: 46 cases. `npm test -w client` covers the kinship labels and tree layout.
+`npm test -w server` covers all of the above: 72 cases. `npm test -w client` covers the kinship labels, the tree layout and the duplicate-review text.
 
 ## Stack
 

@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { useTitle } from "../lib/useTitle";
 import { PersonProfile } from "./PersonPage";
 import { PendingConfirmations } from "../components/Relationships";
+import { PossibleDuplicates } from "../components/Duplicates";
 
 export function MePage() {
   const { user, ready } = useAuth();
@@ -47,6 +48,7 @@ export function MePage() {
         <>
           <p className="eyebrow">My family</p>
           <PendingConfirmations myPersonId={mine[0]!.id} onChanged={() => setRefreshKey((k) => k + 1)} />
+          <PossibleDuplicates onChanged={() => setRefreshKey((k) => k + 1)} />
         </>
       }
     />

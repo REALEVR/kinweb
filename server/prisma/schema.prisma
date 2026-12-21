@@ -33,6 +33,8 @@ model User {
   claimRequests   ClaimRequest[]  @relation("ClaimRequester")
   claimInvites    ClaimRequest[]  @relation("ClaimInviter")
   erasureRequests ErasureRequest[]
+  mergeApprovals  MergeApproval[]
+  mergesResolved  MergeSuggestion[] @relation("MergeResolvedBy")
 }
 
 /// One real person. May exist without ever having consented — that is the whole
@@ -77,6 +79,13 @@ model Person {
   /// the graph so relationships do not silently break, but discloses nothing.
   lockedAt DateTime?
 
+  /// Set when this profile was merged into another as a duplicate. The row is
+  /// kept, hidden, rather than deleted: links to it redirect, the merge can be
+  /// audited and undone by hand, and erasing the survivor locks it too.
+  mergedIntoId String?
+  mergedInto   Person?  @relation("MergedInto", fields: [mergedIntoId], references: [id])
+  mergedFrom   Person[] @relation("MergedInto")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -89,6 +98,7 @@ model Person {
 
   @@index([privacyTier])
   @@index([displayName])
+  @@index([mergedIntoId])
 }
 
 /// An edge in the web. Stored once, not twice: `child` is read as the inverse of
@@ -176,6 +186,9 @@ model ErasureRequest {
 }
 
 /// Surfaced, never auto-applied — a wrong merge is worse than a missed one.
+/// Applied only once someone speaking for EACH profile has approved (see
+/// server/src/lib/merge.ts); dismissed as soon as anyone on either side says
+/// they're different people.
 model MergeSuggestion {
   id        String @id @default(cuid())
   personAId String
@@ -189,6 +202,29 @@ model MergeSuggestion {
   status          String @default("SUGGESTED")
   createdAt       DateTime @default(now())
 
+  resolvedAt       DateTime?
+  resolvedByUserId String?
+  resolvedBy       User?     @relation("MergeResolvedBy", fields: [resolvedByUserId], references: [id])
+  /// For an accepted merge: which profile survived, which relationships moved
+  /// or were folded into existing ones, and which fields were filled — enough
+  /// to audit it, and to reverse it by hand.
+  resolution       Json?
+
+  approvals MergeApproval[]
+
   @@unique([personAId, personBId])
   @@index([status, matchScore])
+}
+
+/// "These are the same person", from one user. Which side(s) it speaks for is
+/// worked out when the merge is attempted, from who the user is then.
+model MergeApproval {
+  id           String          @id @default(cuid())
+  suggestionId String
+  suggestion   MergeSuggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User            @relation(fields: [userId], references: [id])
+  createdAt    DateTime        @default(now())
+
+  @@unique([suggestionId, userId])
 }

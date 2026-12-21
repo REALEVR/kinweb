@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { buildViewer } from "../lib/graph";
@@ -6,6 +6,8 @@ import { requireAuth } from "../middleware/auth.middleware";
 import { mayBeClaimed, mayInviteToClaim, projectPerson } from "../lib/visibility";
 import { INVITE_TTL_DAYS, signInvite, verifyInvite } from "../lib/claimToken";
 import { recomputeAround } from "../lib/relationships";
+import { MergeError, mergePeople, resolvePersonId } from "../lib/merge";
+import { mergeBlock } from "../lib/mergePlan";
 
 export const claimsRouter = Router();
 
@@ -16,7 +18,7 @@ export const claimsRouter = Router();
  */
 claimsRouter.post("/people/:id/invite", requireAuth, async (req, res, next) => {
   try {
-    const person = await prisma.person.findUnique({ where: { id: req.params.id } });
+    const person = await prisma.person.findUnique({ where: { id: await resolvePersonId(req.params.id) } });
     if (!person) return res.status(404).json({ error: "No such profile." });
     const viewer = await buildViewer(req.userId!);
     if (!mayInviteToClaim(person, viewer)) {
@@ -44,7 +46,7 @@ claimsRouter.get("/claims/invite/:token", async (req, res, next) => {
     const check = verifyInvite(req.params.token);
     if (!check.ok) return res.json({ status: check.reason } satisfies Preview);
     const [person, inviter] = await Promise.all([
-      prisma.person.findUnique({ where: { id: check.invite.personId } }),
+      prisma.person.findUnique({ where: { id: await resolvePersonId(check.invite.personId) } }),
       prisma.user.findUnique({ where: { id: check.invite.invitedBy }, select: { displayName: true } }),
     ]);
     if (!person || !inviter) return res.json({ status: "invalid" } satisfies Preview);
@@ -65,9 +67,10 @@ claimsRouter.get("/claims/invite/:token", async (req, res, next) => {
  */
 claimsRouter.post("/claims", requireAuth, async (req, res, next) => {
   try {
-    const { token, note } = z.object({
+    const { token, note, combine } = z.object({
       token: z.string().min(1),
       note: z.string().max(2000).optional(),
+      combine: z.boolean().optional(),
     }).parse(req.body);
 
     const check = verifyInvite(token);
@@ -78,7 +81,9 @@ claimsRouter.post("/claims", requireAuth, async (req, res, next) => {
           : "This invite link isn't valid.",
       });
     }
-    const { personId, invitedBy } = check.invite;
+    const { invitedBy } = check.invite;
+    // The invited profile may since have been merged into another.
+    const personId = await resolvePersonId(check.invite.personId);
 
     const person = await prisma.person.findUnique({ where: { id: personId } });
     if (!person) return res.status(404).json({ error: "This profile no longer exists." });
@@ -96,12 +101,14 @@ claimsRouter.post("/claims", requireAuth, async (req, res, next) => {
     }
 
     const existing = await prisma.person.findFirst({ where: { claimedByUserId: req.userId! } });
-    if (existing) {
+    if (existing && !combine) {
       return res.status(409).json({
-        error: "You already have your own profile on Kinweb, so you can't claim a second one. Joining duplicate profiles isn't available yet.",
+        error: "You already have your own profile on Kinweb. You can combine it with this one instead.",
         personId: existing.id,
+        canCombine: !mergeBlock(person, existing),
       });
     }
+    if (existing) return combineAndClaim(res, { personId, existingId: existing.id, userId: req.userId!, invitedBy, note });
 
     // Conditional update: if two people redeem at once, only one wins.
     const won = await prisma.$transaction(async (tx) => {
@@ -133,3 +140,44 @@ claimsRouter.post("/claims", requireAuth, async (req, res, next) => {
     res.status(201).json({ person: projectPerson(claimed, await buildViewer(req.userId!)) });
   } catch (err) { next(err); }
 });
+
+/**
+ * "Claim and combine": the invitee already made a profile of their own, and a
+ * relative had separately added them. Both are the same person — the invite
+ * is the relative's word for the profile they added, and the invitee speaks
+ * for their own — so this is a merge with both sides' consent. The invited
+ * profile survives (it's the one the family's links point at), the invitee's
+ * own details win where both have one, and their claim moves across.
+ */
+async function combineAndClaim(
+  res: Response,
+  args: { personId: string; existingId: string; userId: string; invitedBy: string; note?: string }
+) {
+  const { personId, existingId, userId, invitedBy, note } = args;
+  try {
+    await mergePeople(personId, existingId, {
+      prefer: "merged",
+      approvedBy: [userId, invitedBy],
+      resolvedBy: userId,
+      via: "claim-and-combine",
+    });
+  } catch (err) {
+    if (err instanceof MergeError) return res.status(err.status).json({ error: err.message });
+    throw err;
+  }
+  await prisma.claimRequest.upsert({
+    where: { personId_requestingUserId: { personId, requestingUserId: userId } },
+    update: { status: "APPROVED", resolvedAt: new Date(), invitedByUserId: invitedBy },
+    create: {
+      personId,
+      requestingUserId: userId,
+      invitedByUserId: invitedBy,
+      evidence: note?.trim() || "Claimed through an invite from a relative, combined with their own profile.",
+      status: "APPROVED",
+      resolvedAt: new Date(),
+    },
+  });
+  const claimed = await prisma.person.findUniqueOrThrow({ where: { id: personId } });
+  return res.status(201).json({ person: projectPerson(claimed, await buildViewer(userId)), combined: true });
+}
+

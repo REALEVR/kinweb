@@ -295,3 +295,16 @@ button.btn-sm, .btn-sm { padding: 6px 12px; font-size: 13.5px; }
   .rel-item { grid-template-columns: 1fr; }
   .rel-status { align-items: flex-start; max-width: none; }
 }
+
+/* Possible duplicates */
+.dupes { border-color: var(--accent); margin: 0 0 28px; }
+.dupe { border-top: 1px solid var(--line); padding: 14px 0 4px; margin-top: 12px; }
+.dupe-why { font-weight: 600; margin: 0 0 10px; }
+.dupe-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.dupe-side { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
+.dupe-name { font-weight: 600; font-size: 15.5px; }
+.dupe-bio { margin: 8px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+.dupe-rels { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 2px; font-size: 14px; }
+.dupe-rels .meta { display: inline; }
+.dupe-confirm p { margin: 0 0 10px; font-size: 14.5px; }
+@media (max-width: 560px) { .dupe-sides { grid-template-columns: 1fr; } }

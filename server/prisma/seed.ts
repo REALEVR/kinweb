@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "../src/lib/prisma";
 import { recompute } from "../src/lib/relationships";
+import { suggestDuplicates } from "../src/lib/merge";
 
 /**
  * Seeds a small Ugandan family web. Deliberately includes the awkward cases —
@@ -113,16 +114,28 @@ async function main() {
   const siblings = await rel(aminaP.id, brother.id, "SIBLING");
   const withheld = await rel(locked.id, father.id, "SIBLING");
 
+  // A duplicate, the way they really happen: David added his grandmother
+  // himself, name in the other order, not knowing Amina already had. Kinweb
+  // suggests merging them (same name, same year of death, a shared child), and
+  // either grandchild can approve — both are family of both profiles.
+  const estherAgain = await mk({
+    displayName: "Nabirye Esther", birthYear: 1940, deathYear: 1998,
+    bio: "Sold matoke at Jinja market for forty years.", addedByUserId: davidUser.id,
+  });
+  const estherAgainSarah = await prisma.relationship.create({
+    data: { personAId: estherAgain.id, personBId: mother.id, type: "PARENT", addedByUserId: davidUser.id },
+  });
+
   const all = [motherAmina, fatherAmina, motherDavid, fatherDavid, estherSarah, davidGrace, ruthGrace,
-    davidRuth, erisaSarah, erisaEsther, florenceJoseph, parents, siblings, withheld];
+    davidRuth, erisaSarah, erisaEsther, florenceJoseph, parents, siblings, withheld, estherAgainSarah];
   const confirm = (userId: string, rels: typeof all) =>
     prisma.relationshipConfirmation.createMany({ data: rels.map((r) => ({ relationshipId: r.id, userId })) });
 
   // Amina vouches for everything she added, except the edge to a locked profile.
-  await confirm(amina.id, all.filter((r) => r !== withheld));
+  await confirm(amina.id, all.filter((r) => r !== withheld && r !== estherAgainSarah));
   // David vouches for his own household and parents, but hasn't yet reviewed
   // the grandparents — so those wait on him in his "Needs your confirmation".
-  await confirm(davidUser.id, [motherAmina, fatherAmina, motherDavid, fatherDavid, davidGrace, ruthGrace, davidRuth, parents, siblings]);
+  await confirm(davidUser.id, [motherAmina, fatherAmina, motherDavid, fatherDavid, davidGrace, ruthGrace, davidRuth, parents, siblings, estherAgainSarah]);
   await prisma.claimRequest.create({
     data: {
       personId: brother.id, requestingUserId: davidUser.id, invitedByUserId: amina.id,
@@ -133,18 +146,21 @@ async function main() {
   // Let the real rule decide what's confirmed, rather than asserting it.
   const statuses = await recompute(all);
   const confirmedCount = [...statuses.values()].filter((s) => s.confirmed).length;
+  const duplicates = await suggestDuplicates(estherAgain.id);
 
   console.log("Seed complete:");
   console.log({
     signIn: ["amina@example.com / password123", "david@example.com / password123"],
     relationships: `${confirmedCount} of ${all.length} confirmed`,
-    people: 10,
+    people: 11,
+    mergeSuggestions: duplicates,
     demonstrates: [
       "PUBLIC (claimed adult, opted in)",
       "FAMILY_ONLY (default for living relatives)",
       "minor — never public/searchable, photo withheld",
       "deceased with unknown birth year — public is allowed",
       "LOCKED — erasure honoured, edges intact",
+      "a duplicate profile (Esther, entered twice) waiting for review",
     ],
   });
 }

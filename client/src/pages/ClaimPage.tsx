@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api } from "../lib/api";
+import { api, type PersonView } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useTitle } from "../lib/useTitle";
 
@@ -25,7 +25,9 @@ export function ClaimPage() {
   const navigate = useNavigate();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [hasProfile, setHasProfile] = useState<boolean | null>(null);
+  // The account's own profile, if it already has one: null while unknown.
+  const [ownProfile, setOwnProfile] = useState<PersonView | false | null>(null);
+  const hasProfile = ownProfile === null ? null : ownProfile !== false;
   const [isMe, setIsMe] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -39,8 +41,8 @@ export function ClaimPage() {
   }, [token, user?.id]);
 
   useEffect(() => {
-    if (!user) { setHasProfile(null); return; }
-    api<{ people: unknown[] }>("/api/people/mine").then((d) => setHasProfile(d.people.length > 0)).catch(() => setHasProfile(null));
+    if (!user) { setOwnProfile(null); return; }
+    api<{ people: PersonView[] }>("/api/people/mine").then((d) => setOwnProfile(d.people[0] ?? false)).catch(() => setOwnProfile(null));
   }, [user]);
 
   async function onSubmit(e: FormEvent) {
@@ -48,7 +50,10 @@ export function ClaimPage() {
     setError(null);
     setBusy(true);
     try {
-      await api("/api/claims", { method: "POST", body: JSON.stringify({ token, note: note.trim() || undefined }) });
+      await api("/api/claims", {
+        method: "POST",
+        body: JSON.stringify({ token, note: note.trim() || undefined, combine: hasProfile || undefined }),
+      });
       navigate("/me");
     } catch (err) {
       setError((err as Error).message);
@@ -98,15 +103,24 @@ export function ClaimPage() {
         </div>
       )}
 
-      {user && hasProfile && (
-        <div className="panel">
-          <h2 className="h2">You already have a profile</h2>
+      {user && ownProfile && (
+        <form className="form panel" onSubmit={onSubmit}>
+          <h2 className="h2">You already have a profile — combine them</h2>
           <p className="meta">
-            Your account already has its own profile, so it can't claim this one too. Joining duplicate profiles
-            isn't available yet. In the meantime, ask {invitedBy} to connect your existing profile instead.
+            You made your own profile, <strong>{ownProfile.displayName}</strong>, and {invitedBy} separately added you as{" "}
+            <strong>{person.displayName}</strong>. If both are you, combine them into one: you keep everything you
+            entered, you gain the family {invitedBy} connected you to, and your details win wherever the two differ.
           </p>
-          <div className="row-actions row-actions-start"><Link className="btn-ghost" to="/me">Go to my family</Link></div>
-        </div>
+          <label className="check">
+            <input type="checkbox" checked={isMe} onChange={(e) => setIsMe(e.target.checked)} required />
+            <span>I am {person.displayName}, and {ownProfile.displayName} is me too.</span>
+          </label>
+          {error && <p className="err" role="alert">{error}</p>}
+          <div className="row-actions row-actions-start">
+            <button type="submit" disabled={busy || !isMe}>{busy ? "Combining…" : "Combine and claim"}</button>
+            <Link className="btn-ghost" to="/me">Not now</Link>
+          </div>
+        </form>
       )}
 
       {user && hasProfile === false && (

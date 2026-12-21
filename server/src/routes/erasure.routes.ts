@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { recomputeAround } from "../lib/relationships";
+import { resolvePersonId } from "../lib/merge";
 
 export const erasureRouter = Router();
 
@@ -28,7 +29,8 @@ erasureRouter.post("/", async (req, res, next) => {
       return res.status(400).json({ error: "Give us an email address so we can reach you about this request." });
     }
 
-    const person = await prisma.person.findUnique({ where: { id: body.personId } });
+    // A request about a merged duplicate is about the person it was merged into.
+    const person = await prisma.person.findUnique({ where: { id: await resolvePersonId(body.personId) } });
     if (!person) return res.status(404).json({ error: "No such profile." });
 
     const request = await prisma.erasureRequest.create({
@@ -46,8 +48,10 @@ erasureRouter.post("/", async (req, res, next) => {
     // is a reversible inconvenience, the cost of a slowly-locked one is exposure
     // of someone who asked not to be listed. So the default is to stop
     // disclosing first and adjudicate second.
-    await prisma.person.update({
-      where: { id: person.id },
+    // The duplicates merged into it are the same person, so they lock too —
+    // their hidden rows still hold what was written about them.
+    await prisma.person.updateMany({
+      where: { OR: [{ id: person.id }, { mergedIntoId: person.id }] },
       data: { lockedAt: new Date(), privacyTier: "LOCKED" },
     });
 

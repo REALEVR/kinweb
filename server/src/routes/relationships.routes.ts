@@ -4,6 +4,7 @@ import { buildViewer } from "../lib/graph";
 import { requireAuth } from "../middleware/auth.middleware";
 import { isLocked, projectPerson, type Viewer } from "../lib/visibility";
 import { mayRemoveRelationship } from "../lib/confirmation";
+import { resolvePersonId } from "../lib/merge";
 import { edgeStatuses, pendingFor, recompute, recomputeAround, type EdgeStatus, type Rel } from "../lib/relationships";
 
 export const relationshipsRouter = Router();
@@ -51,7 +52,7 @@ async function peopleById(ids: string[]) {
 /** A person's own relationships, each with its confirmation status. */
 relationshipsRouter.get("/people/:id/relationships", async (req, res, next) => {
   try {
-    const person = await prisma.person.findUnique({ where: { id: req.params.id } });
+    const person = await prisma.person.findUnique({ where: { id: await resolvePersonId(req.params.id) } });
     if (!person) return res.status(404).json({ error: "No such profile." });
     const viewer = await buildViewer(req.userId ?? null);
     // Same rule as the web view: who may not see the profile may not see whom
