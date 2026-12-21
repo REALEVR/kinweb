@@ -12,6 +12,8 @@ Working prototype. Sign up, add yourself, add relatives, and browse the family t
 - **Web:** the force-directed "spider web" from the brief, with pan and zoom, and **Save as image** for sharing.
 - **List:** the same people as cards.
 
+Relatives **confirm** each relationship. Unconfirmed lines are drawn lighter, and **My family** lists what's waiting on you. Anyone can **invite** a relative to claim the profile they made for them, with a link that works once and can be sent on WhatsApp or by email.
+
 Anyone can ask for a profile about them to be hidden, without an account, at `/remove`.
 
 A full review of the codebase, covering what was found, what was fixed, and the open decisions, is in [`docs/REVIEW.md`](docs/REVIEW.md).
@@ -33,13 +35,15 @@ The brief calls privacy "the load-bearing wall", so it is built as one. Every re
 | A locked node discloses nothing but keeps its edges | `projectPerson` |
 | Cause-of-death stays freeform text, never structured health data | `Person.deceasedNotes` |
 | Merge suggestions are surfaced, never auto-applied | `MergeSuggestion.status` |
+| A relationship is confirmed by the people in it, or by enough close relatives, never by one person alone | `confirmationState` |
+| Only living adults (or people of unknown age) can claim a profile, and only through an invite from family | `mayBeClaimed`, `mayInviteToClaim` |
 
 Two decisions worth knowing about, both deliberately conservative:
 
 - **Unknown birth year is not treated as adult.** We cannot prove a living person with no recorded birth year is over 18, so they cannot go public. The cost is that a claimant supplies a birth year before opting in; deceased profiles — the main genealogical value — are unaffected.
 - **Erasure locks first, adjudicates second.** A wrongly-locked node is a reversible inconvenience; a slowly-locked one exposes someone who asked not to be listed.
 
-`npm test -w server` covers all of the above: 28 cases. `npm test -w client` covers the kinship labels and tree layout.
+`npm test -w server` covers all of the above: 46 cases. `npm test -w client` covers the kinship labels and tree layout.
 
 ## Stack
 
@@ -66,9 +70,11 @@ npm run db:seed        # a small invented family that demonstrates every privacy
 npm run dev            # API on :4000, client on :5173
 ```
 
-The seed signs in as `amina@example.com` / `password123`. It is throwaway demo data — no real person is represented, and those credentials must not be reused anywhere.
+The seed has two accounts, `amina@example.com` and `david@example.com`, both with password `password123`. It is throwaway demo data — no real person is represented, and those credentials must not be reused anywhere.
 
 Worth doing once seeded: search as a signed-out visitor. `Nakato` returns a public profile. `Mukasa` returns nothing, because living relatives are family-only. `Grace` returns nothing, because she is 10. Open Amina's profile while signed out: her deceased grandparents are named, and every living relative shows as "Private relative". Then sign in as Amina and see the same tree in full.
+
+To try confirmation and claiming: sign in as David, and his grandparents' relationships wait for him under **Needs your confirmation**. Sign in as Amina, open her mother Sarah, and choose **Invite to claim**. Open the link in a private window, create an account, and claim the profile. Sarah's relationships then wait for her review.
 
 ## Deployment
 

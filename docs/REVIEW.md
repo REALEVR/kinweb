@@ -37,15 +37,27 @@ These are judgement calls rather than bugs, so they belong to the people named.
 2. **Deceased relatives can never be made public. (Product)** Only a claimant can make a profile public, and the dead can't claim. So the "main source of genealogical value" stays family-only forever. Options: let the person who added a deceased profile publish it after a waiting period, or let a majority of linked relatives do so.
 3. **Removal locks first and is reviewed afterwards, with no review tool yet. (Ops)** Wrongly locked profiles need a way back, and `ERASE` requests need someone to actually delete the data. Today both mean editing the database by hand. Someone needs to own this before real users arrive.
 4. **The "family" radius is 3 steps (`FAMILY_DEGREES=3`). (Legal)** That makes second cousins' spouses "family". It's worth confirming that this matches what users will expect "family-only" to mean.
+5. **How many relatives must confirm a relationship? (Product)** The brief says "a majority of linked relatives". As built, the people who count are those with an account within two steps. A strict majority of them is required, but never fewer than 2 and **never more than 3**. Without the cap, a strict majority in a large clan would almost never be reached, and the feature would be dead in the communities Kinweb is launching with. The rule is in one function, `confirmationState` in `server/src/lib/confirmation.ts`, so it's easy to change.
+6. **Claiming makes your own word required. (Product)** When someone claims their profile, their relationships go back to "waiting on them", even ones relatives had already confirmed. Nobody stays confirmed as someone's parent without saying so themselves. Those relationships are first in their list to review, but their tree looks less confirmed for a moment right after claiming.
+7. **Invite links are the only way to claim. (Product + Legal)** A family member who can see the profile creates a link and sends it. Whoever opens it can claim the profile, so a forwarded link reaches the wrong person. Safeguards: a link works once and expires after 14 days, the inviter must still be family when it's used, minors' and deceased people's profiles can't be claimed, and every claim is recorded with its inviter (`ClaimRequest.invitedByUserId`). There's no way yet for a relative to take over a deceased or minor relative's profile as its steward.
 
 ## Recommended next steps, in priority order
 
-1. **Relationship confirmation and claim flows.** The schema has `RelationshipConfirmation` and `ClaimRequest`, but no routes or UI use them. Until these exist, every line in every tree stays "not yet confirmed" (drawn lighter). The invite-to-claim moment is also the growth engine the brief describes.
-2. **Merge review.** Possible duplicates are recorded (`MergeSuggestion`) but no one can review them yet. This is how separate trees join into one web, which is the product's whole idea.
-3. **A moderation console** for removal requests (see decision 3).
-4. **Session hardening.** The token sits in `localStorage`, so any XSS bug exposes it. Move it to an `httpOnly` cookie (the server already reads one) once the client and API share a domain.
-5. **Photos.** `photoUrl` is accepted but there's no upload. Uploads also need EXIF stripping and the guardian rule for minors' photos.
-6. **Performance, only when measured.** The bounded breadth-first search is fine at this scale, as the brief says. A recursive CTE is the next step if traversal ever shows up as slow.
+1. **Merge review.** Possible duplicates are recorded (`MergeSuggestion`) but no one can review them yet. This is how separate trees join into one web, which is the product's whole idea. It's also the fix for the most likely support request after launch: someone who signed up first and later got an invite now has two profiles. Today they're told joining duplicates isn't available yet.
+2. **A moderation console** for removal requests (see decision 3).
+3. **Session hardening.** The token sits in `localStorage`, so any XSS bug exposes it. Move it to an `httpOnly` cookie (the server already reads one) once the client and API share a domain.
+4. **Photos.** `photoUrl` is accepted but there's no upload. Uploads also need EXIF stripping and the guardian rule for minors' photos.
+5. **Performance, only when measured.** The bounded breadth-first search is fine at this scale, as the brief says. A recursive CTE is the next step if traversal ever shows up as slow.
+
+## Update: relationship confirmation and claim flows
+
+Built after this review, as its first recommended step.
+
+- **Confirming.** Relatives near a relationship confirm it ("Yes, that's right"). It counts as confirmed under the rule in decision 5. Adding a relative counts as your own confirmation. Lines nobody has confirmed are drawn lighter in the tree. The List view shows each relationship's status and what's still needed.
+- **"Needs your confirmation".** The panel at the top of My family lists everything waiting on your word, with text such as "Only your confirmation is missing".
+- **"That's not right".** The people in a relationship can remove it, confirmed or not. Whoever added it can undo it while it's unconfirmed.
+- **Claiming.** "Invite to claim" creates a link (copy, WhatsApp, email). The invited person sees whose profile it is and who sent it, signs up, and comes straight back to claim it. They land on My family with their relationships waiting for review.
+- **Tests.** 18 new server tests cover the confirmation rule, the removal rule, claim eligibility, and invite tokens (an invite can't be used to sign in, and a login token can't be used as an invite). The full flow was run in a browser: David reviews his list, Amina invites Sarah, Sarah signs up through the link, claims, and confirms, a reused link is refused, and a wrong sibling is removed.
 
 ## How this was checked
 

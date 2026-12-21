@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { AuthProvider } from "./lib/auth";
+import { ClaimPage } from "./pages/ClaimPage";
 import { HomePage } from "./pages/HomePage";
 import { MePage } from "./pages/MePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -21,6 +22,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/signin" element={<SignInPage />} />
             <Route path="/me" element={<MePage />} />
             <Route path="/p/:id" element={<PersonPage />} />
+            <Route path="/claim/:token" element={<ClaimPage />} />
             <Route path="/remove" element={<RemovePage />} />
             <Route path="/remove/:id" element={<RemovePage />} />
             <Route path="*" element={<NotFoundPage />} />

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { recomputeAround } from "../lib/relationships";
 
 export const erasureRouter = Router();
 
@@ -49,6 +50,10 @@ erasureRouter.post("/", async (req, res, next) => {
       where: { id: person.id },
       data: { lockedAt: new Date(), privacyTier: "LOCKED" },
     });
+
+    // A locked profile's claimant no longer votes, so nearby confirmations
+    // may change.
+    await recomputeAround([person.id]);
 
     res.status(201).json({
       request: { id: request.id, status: request.status, kind: request.kind },

@@ -9,6 +9,8 @@ import { rateLimit } from "./middleware/rateLimit.middleware";
 import { authRouter } from "./routes/auth.routes";
 import { peopleRouter } from "./routes/people.routes";
 import { erasureRouter } from "./routes/erasure.routes";
+import { relationshipsRouter } from "./routes/relationships.routes";
+import { claimsRouter } from "./routes/claims.routes";
 
 const app = express();
 
@@ -37,6 +39,8 @@ app.use(
 app.use("/api/auth", authRouter);
 app.use("/api/people", peopleRouter);
 app.use("/api/erasure", erasureRouter);
+app.use("/api", relationshipsRouter);
+app.use("/api", claimsRouter);
 
 app.use(errorHandler);
 

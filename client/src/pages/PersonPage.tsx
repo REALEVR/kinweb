@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type Keyboard
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   api, firstName, initials, isPrivate, lifespan,
-  type PersonView, type ProfileResponse, type WebEdge,
+  type PersonRelationship, type PersonView, type ProfileResponse, type WebEdge,
 } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useTitle } from "../lib/useTitle";
@@ -10,6 +10,7 @@ import { directRelation, kinshipLabels, type DirectRelation } from "../lib/famil
 import { PersonCard } from "../components/PersonCard";
 import { FamilyTree } from "../components/FamilyTree";
 import { FamilyWeb } from "../components/FamilyWeb";
+import { InvitePanel, RelationshipActions, StatusChip } from "../components/Relationships";
 
 const RELATION_LABEL: Record<DirectRelation, string> = {
   PARENT: "Parent",
@@ -31,13 +32,15 @@ export function PersonPage() {
 }
 
 /** A person's profile and the family around them. Also the body of "My family". */
-export function PersonProfile({ personId, intro }: { personId: string; intro?: React.ReactNode }) {
+export function PersonProfile({ personId, intro, refreshKey = 0 }: {
+  personId: string; intro?: React.ReactNode; refreshKey?: number;
+}) {
   const { user } = useAuth();
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [nodes, setNodes] = useState<PersonView[]>([]);
   const [edges, setEdges] = useState<WebEdge[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [panel, setPanel] = useState<"add" | "edit" | null>(null);
+  const [panel, setPanel] = useState<"add" | "edit" | "invite" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const view: View = (["tree", "web", "list"] as const).find((v) => v === params.get("view")) ?? "tree";
@@ -55,6 +58,9 @@ export function PersonProfile({ personId, intro }: { personId: string; intro?: R
 
   // Reload when the signed-in user changes: what they may see changes with it.
   useEffect(() => { setPanel(null); setNotice(null); load(); }, [load, user?.id]);
+  // Something outside this component changed the family (a confirmation from
+  // the pending panel): refresh without closing what's open.
+  useEffect(() => { if (refreshKey) load(); }, [refreshKey, load]);
   useTitle(profile?.person.visibility === "FULL" ? profile.person.displayName : profile ? "Profile" : null);
 
   if (error) {
@@ -126,6 +132,10 @@ export function PersonProfile({ personId, intro }: { personId: string; intro?: R
             <button className="btn-ghost" onClick={() => setPanel(panel === "edit" ? null : "edit")}
               aria-expanded={panel === "edit"}>Edit details</button>
           )}
+          {profile.canInvite && (
+            <button className="btn-ghost" onClick={() => setPanel(panel === "invite" ? null : "invite")}
+              aria-expanded={panel === "invite"}>Invite to claim</button>
+          )}
           {profile.canAddRelative && (
             <button onClick={() => setPanel(panel === "add" ? null : "add")} aria-expanded={panel === "add"}>
               + Add a relative
@@ -143,6 +153,7 @@ export function PersonProfile({ personId, intro }: { personId: string; intro?: R
         <AddRelative anchor={person} onClose={() => setPanel(null)}
           onAdded={(msg) => { setNotice(msg); setPanel(null); load(); }} />
       )}
+      {panel === "invite" && <InvitePanel person={person} onClose={() => setPanel(null)} />}
       {panel === "edit" && (
         <EditDetails person={person} onClose={() => setPanel(null)}
           onSaved={() => { setNotice("Details saved."); setPanel(null); load(); }} />
@@ -162,11 +173,16 @@ export function PersonProfile({ personId, intro }: { personId: string; intro?: R
         {nodes.length <= 1 ? (
           <EmptyFamily name={name} canAdd={profile.canAddRelative} onAdd={() => setPanel("add")} />
         ) : view === "tree" ? (
-          <FamilyTree focusId={person.id} nodes={nodes} edges={edges} />
+          <>
+            <FamilyTree focusId={person.id} nodes={nodes} edges={edges} />
+            {edges.some((e) => !e.confirmed) && (
+              <p className="hint tree-caption">Fainter lines are relationships nobody has confirmed yet. See the List view for who still needs to.</p>
+            )}
+          </>
         ) : view === "web" ? (
           <FamilyWeb focusId={person.id} focusName={person.displayName} nodes={nodes} edges={edges} />
         ) : (
-          <FamilyList focus={person} nodes={nodes} edges={edges} />
+          <FamilyList focus={person} nodes={nodes} edges={edges} onChanged={load} />
         )}
       </div>
 
@@ -230,23 +246,46 @@ function EmptyFamily({ name, canAdd, onAdd }: { name: string; canAdd: boolean; o
   );
 }
 
-function FamilyList({ focus, nodes, edges }: { focus: PersonView; nodes: PersonView[]; edges: WebEdge[] }) {
+function FamilyList({ focus, nodes, edges, onChanged }: {
+  focus: PersonView; nodes: PersonView[]; edges: WebEdge[]; onChanged: () => void;
+}) {
+  const [rels, setRels] = useState<PersonRelationship[] | null>(null);
+  const loadRels = useCallback(() => {
+    api<{ relationships: PersonRelationship[] }>(`/api/people/${focus.id}/relationships`)
+      .then((d) => setRels(d.relationships))
+      .catch(() => setRels([]));
+  }, [focus.id]);
+  // Refetch when the family changes (edges is a new array after every load).
+  useEffect(loadRels, [loadRels, edges]);
+
   const kin = kinshipLabels(focus.id, edges);
-  const others = nodes.filter((n) => n.id !== focus.id);
   const order: DirectRelation[] = ["PARENT", "SPOUSE", "SIBLING", "CHILD"];
-  const direct = others
-    .map((n) => ({ n, rel: directRelation(focus.id, n.id, edges) }))
-    .filter((x): x is { n: PersonView; rel: DirectRelation } => x.rel !== null)
-    .sort((x, y) => order.indexOf(x.rel) - order.indexOf(y.rel));
-  const directIds = new Set(direct.map((d) => d.n.id));
-  const extended = others.filter((n) => !directIds.has(n.id));
+  const direct = [...(rels ?? [])].sort((x, y) => order.indexOf(x.relation) - order.indexOf(y.relation));
+  const directIds = new Set(direct.map((d) => d.other.id));
+  // Before the statuses arrive, fall back to reading direct relatives off the edges.
+  const fallbackIds = new Set(
+    nodes.filter((n) => n.id !== focus.id && directRelation(focus.id, n.id, edges)).map((n) => n.id)
+  );
+  const extended = nodes.filter((n) => n.id !== focus.id && !directIds.has(n.id) && !(rels === null && fallbackIds.has(n.id)));
 
   return (
     <>
-      <h2 className="h2">Close family <span className="tag">{direct.length}</span></h2>
-      <div className="list list-grid">
-        {direct.map(({ n, rel }) => <PersonCard key={n.id} person={n} relation={RELATION_LABEL[rel]} />)}
-      </div>
+      <h2 className="h2">Close family <span className="tag">{rels ? direct.length : fallbackIds.size}</span></h2>
+      {rels === null ? (
+        <p className="meta">Loading…</p>
+      ) : (
+        <ul className="rel-list">
+          {direct.map((r) => (
+            <li key={r.id} className={r.confirmed ? "rel-item" : "rel-item rel-item-wait"}>
+              <PersonCard person={r.other} relation={RELATION_LABEL[r.relation]} />
+              <div className="rel-status">
+                <StatusChip rel={r} />
+                <RelationshipActions rel={r} compact onChanged={onChanged} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
       {extended.length > 0 && (
         <>
           <h2 className="h2">Wider family <span className="tag">{extended.length}</span></h2>

@@ -54,13 +54,68 @@ export interface PersonView {
   claimed?: boolean;
 }
 
-export interface WebEdge { a: string; b: string; type: string; confirmed: boolean }
+export interface WebEdge { id?: string; a: string; b: string; type: string; confirmed: boolean }
+
+/** A relationship's confirmation status, and what the viewer may do about it. */
+export interface RelationshipStatus {
+  id: string;
+  type: string;
+  a: string;
+  b: string;
+  confirmed: boolean;
+  have: number;
+  need: number;
+  /** People at the ends whose own confirmation is still missing. */
+  awaiting: PersonView[];
+  confirmedByMe: boolean;
+  canConfirm: boolean;
+  canWithdraw: boolean;
+  canRemove: boolean;
+}
+
+/** One of a person's own relationships: how `other` relates to them. */
+export interface PersonRelationship extends RelationshipStatus {
+  relation: "PARENT" | "CHILD" | "SPOUSE" | "SIBLING";
+  other: PersonView;
+}
+
+export interface PendingConfirmation extends RelationshipStatus {
+  personA: PersonView;
+  personB: PersonView;
+  addedByMe: boolean;
+}
+
+/** "Sarah is Amina's parent", "David and Ruth are partners". */
+export function describeRelationship(r: { type: string; personA: PersonView; personB: PersonView }): string {
+  const a = r.personA.displayName;
+  const b = r.personB.displayName;
+  if (r.type === "PARENT") return `${a} is ${b}'s parent`;
+  if (r.type === "SPOUSE") return `${a} and ${b} are partners`;
+  return `${a} and ${b} are siblings`;
+}
+
+/** Plain-language status for a relationship that isn't confirmed yet. */
+export function waitingText(r: RelationshipStatus): string {
+  if (r.confirmed) return "Confirmed";
+  const names = r.awaiting.filter((p) => p.visibility === "FULL").map((p) => firstName(p.displayName));
+  if (names.length) return `Waiting for ${names.join(" and ")} to confirm`;
+  if (r.awaiting.length) return "Waiting for the person themselves to confirm";
+  const more = Math.max(r.need - r.have, 1);
+  return `Needs ${more} more ${more === 1 ? "relative" : "relatives"} to confirm`;
+}
+
+/** Only same-site paths, so a crafted ?next= can't send people elsewhere. */
+export function safeNext(next: string | null): string | null {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return null;
+  return next;
+}
 
 export interface ProfileResponse {
   person: PersonView;
   mine: boolean;
   canAddRelative: boolean;
   canEdit: boolean;
+  canInvite: boolean;
   privacyTier?: string;
   effectiveTier?: string;
 }

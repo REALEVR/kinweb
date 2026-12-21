@@ -1,12 +1,16 @@
-import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
-
-const prisma = new PrismaClient();
+import { prisma } from "../src/lib/prisma";
+import { recompute } from "../src/lib/relationships";
 
 /**
  * Seeds a small Ugandan family web. Deliberately includes the awkward cases —
  * a minor, a deceased great-grandparent with no known birth year, and a locked
  * node — so the privacy rules are visible in the running app, not just in tests.
+ *
+ * Two accounts, Amina and her brother David, have claimed their profiles and
+ * confirmed relationships, so every confirmation state is on show: confirmed,
+ * waiting on one person, and needing more relatives. Sarah (their mother) is
+ * unclaimed — sign in as Amina and invite her to see the claim flow.
  *
  * Everything here is invented. No real person is represented.
  */
@@ -17,6 +21,12 @@ async function main() {
     where: { email: "amina@example.com" },
     update: {},
     create: { email: "amina@example.com", passwordHash, displayName: "Amina" },
+  });
+
+  const davidUser = await prisma.user.upsert({
+    where: { email: "david@example.com" },
+    update: {},
+    create: { email: "david@example.com", passwordHash, displayName: "David" },
   });
 
   const mk = (data: Parameters<typeof prisma.person.create>[0]["data"]) =>
@@ -42,6 +52,8 @@ async function main() {
   });
   const brother = await mk({
     displayName: "David Mukasa", birthYear: 1997, addedByUserId: amina.id,
+    // Claimed by David himself, through an invite from Amina.
+    claimedByUserId: davidUser.id, claimedAt: new Date(),
   });
 
   // A minor: never public, never searchable, photo withheld (no guardian).
@@ -80,30 +92,52 @@ async function main() {
     privacyTier: "LOCKED", lockedAt: new Date(), addedByUserId: amina.id,
   });
 
-  const rel = (personAId: string, personBId: string, type: string, confirmed = false) =>
+  const rel = (personAId: string, personBId: string, type: string) =>
     prisma.relationship.create({
-      data: { personAId, personBId, type, addedByUserId: amina.id, confirmed },
+      data: { personAId, personBId, type, addedByUserId: amina.id },
     });
 
   // PARENT: personA is the parent of personB.
-  await rel(mother.id, aminaP.id, "PARENT", true);
-  await rel(father.id, aminaP.id, "PARENT", true);
-  await rel(mother.id, brother.id, "PARENT", true);
-  await rel(father.id, brother.id, "PARENT", true);
-  await rel(grandmother.id, mother.id, "PARENT", true);
-  await rel(brother.id, niece.id, "PARENT");
-  await rel(sisterInLaw.id, niece.id, "PARENT");
-  await rel(brother.id, sisterInLaw.id, "SPOUSE", true);
-  await rel(grandfather.id, mother.id, "PARENT", true);
-  await rel(grandfather.id, grandmother.id, "SPOUSE", true);
-  await rel(paternalGrandmother.id, father.id, "PARENT", true);
-  await rel(mother.id, father.id, "SPOUSE", true);
-  await rel(aminaP.id, brother.id, "SIBLING", true);
-  await rel(locked.id, father.id, "SIBLING");
+  const motherAmina = await rel(mother.id, aminaP.id, "PARENT");
+  const fatherAmina = await rel(father.id, aminaP.id, "PARENT");
+  const motherDavid = await rel(mother.id, brother.id, "PARENT");
+  const fatherDavid = await rel(father.id, brother.id, "PARENT");
+  const estherSarah = await rel(grandmother.id, mother.id, "PARENT");
+  const davidGrace = await rel(brother.id, niece.id, "PARENT");
+  const ruthGrace = await rel(sisterInLaw.id, niece.id, "PARENT");
+  const davidRuth = await rel(brother.id, sisterInLaw.id, "SPOUSE");
+  const erisaSarah = await rel(grandfather.id, mother.id, "PARENT");
+  const erisaEsther = await rel(grandfather.id, grandmother.id, "SPOUSE");
+  const florenceJoseph = await rel(paternalGrandmother.id, father.id, "PARENT");
+  const parents = await rel(mother.id, father.id, "SPOUSE");
+  const siblings = await rel(aminaP.id, brother.id, "SIBLING");
+  const withheld = await rel(locked.id, father.id, "SIBLING");
+
+  const all = [motherAmina, fatherAmina, motherDavid, fatherDavid, estherSarah, davidGrace, ruthGrace,
+    davidRuth, erisaSarah, erisaEsther, florenceJoseph, parents, siblings, withheld];
+  const confirm = (userId: string, rels: typeof all) =>
+    prisma.relationshipConfirmation.createMany({ data: rels.map((r) => ({ relationshipId: r.id, userId })) });
+
+  // Amina vouches for everything she added, except the edge to a locked profile.
+  await confirm(amina.id, all.filter((r) => r !== withheld));
+  // David vouches for his own household and parents, but hasn't yet reviewed
+  // the grandparents — so those wait on him in his "Needs your confirmation".
+  await confirm(davidUser.id, [motherAmina, fatherAmina, motherDavid, fatherDavid, davidGrace, ruthGrace, davidRuth, parents, siblings]);
+  await prisma.claimRequest.create({
+    data: {
+      personId: brother.id, requestingUserId: davidUser.id, invitedByUserId: amina.id,
+      evidence: "Claimed through an invite from a relative.", status: "APPROVED", resolvedAt: new Date(),
+    },
+  });
+
+  // Let the real rule decide what's confirmed, rather than asserting it.
+  const statuses = await recompute(all);
+  const confirmedCount = [...statuses.values()].filter((s) => s.confirmed).length;
 
   console.log("Seed complete:");
   console.log({
-    signIn: "amina@example.com / password123",
+    signIn: ["amina@example.com / password123", "david@example.com / password123"],
+    relationships: `${confirmedCount} of ${all.length} confirmed`,
     people: 10,
     demonstrates: [
       "PUBLIC (claimed adult, opted in)",

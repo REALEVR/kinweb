@@ -30,7 +30,8 @@ model User {
   addedPeople     Person[]        @relation("PersonAddedBy")
   addedRelations  Relationship[]  @relation("RelationshipAddedBy")
   confirmations   RelationshipConfirmation[]
-  claimRequests   ClaimRequest[]
+  claimRequests   ClaimRequest[]  @relation("ClaimRequester")
+  claimInvites    ClaimRequest[]  @relation("ClaimInviter")
   erasureRequests ErasureRequest[]
 }
 
@@ -136,7 +137,11 @@ model ClaimRequest {
   personId        String
   person          Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
   requestingUserId String
-  requestingUser  User     @relation(fields: [requestingUserId], references: [id])
+  requestingUser  User     @relation("ClaimRequester", fields: [requestingUserId], references: [id])
+  /// Who sent the invite link this claim came through. The audit trail for
+  /// "how did this account come to control this profile?".
+  invitedByUserId String?
+  invitedBy       User?    @relation("ClaimInviter", fields: [invitedByUserId], references: [id])
   evidence        String
   /// PENDING | APPROVED | REJECTED
   status          String   @default("PENDING")

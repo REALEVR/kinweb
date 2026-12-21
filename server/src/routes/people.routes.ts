@@ -8,8 +8,10 @@ import {
   isSearchable,
   mayAddRelativeTo,
   mayEditDetails,
+  mayInviteToClaim,
   projectPerson,
 } from "../lib/visibility";
+import { recompute } from "../lib/relationships";
 
 export const peopleRouter = Router();
 
@@ -103,6 +105,7 @@ peopleRouter.get("/:id", async (req, res, next) => {
       // What the client may offer. The routes re-check; these only shape the UI.
       canAddRelative: mayAddRelativeTo(person, viewer),
       canEdit: mayEditDetails(person, viewer),
+      canInvite: mayInviteToClaim(person, viewer),
       // Only the claimant learns the stored tier — it is theirs to change — and
       // the effective one, which can be narrower (see effectiveTier).
       ...(isMine
@@ -159,7 +162,7 @@ peopleRouter.get("/:id/web", async (req, res, next) => {
     ]);
     res.json({
       nodes: people.map((p) => projectPerson(p, viewer)),
-      edges: rels.map((r) => ({ a: r.personAId, b: r.personBId, type: r.type, confirmed: r.confirmed })),
+      edges: rels.map((r) => ({ id: r.id, a: r.personAId, b: r.personBId, type: r.type, confirmed: r.confirmed })),
     });
   } catch (err) { next(err); }
 });
@@ -257,9 +260,17 @@ peopleRouter.post("/:id/relatives", requireAuth, async (req, res, next) => {
     const [personAId, personBId] =
       direction === "FROM" ? [anchor.id, relative.id] : [relative.id, anchor.id];
 
-    await prisma.relationship.create({
+    const rel = await prisma.relationship.create({
       data: { personAId, personBId, type, addedByUserId: req.userId! },
     });
+    // Adding a relative is saying the relationship is true, so it counts as
+    // the adder's confirmation — if they are a voter on it (their own profile,
+    // or a close relative's). It still needs others before it's confirmed.
+    await prisma.relationshipConfirmation.create({ data: { relationshipId: rel.id, userId: req.userId! } });
+    const status = (await recompute([rel])).get(rel.id)!;
+    if (!status.voters.includes(req.userId!)) {
+      await prisma.relationshipConfirmation.deleteMany({ where: { relationshipId: rel.id, userId: req.userId! } });
+    }
 
     // Likely duplicates already in the graph, surfaced for a human to judge.
     const possibleDuplicates = await prisma.person.findMany({

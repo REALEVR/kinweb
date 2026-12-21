@@ -229,3 +229,37 @@ export function mayEditDetails(
   if (p.claimedByUserId !== null) return p.claimedByUserId === viewer.userId;
   return p.addedByUserId === viewer.userId;
 }
+
+/* ─── Claiming ──────────────────────────────────────────────────────────────
+ * Claiming says "this profile is me". It grants control: visibility, edits,
+ * and confirming relationships. So only a profile that could plausibly be the
+ * claimant may be claimed.
+ */
+
+/**
+ * Whether anyone may claim this profile as themselves. Not one already
+ * claimed or locked; not a deceased person (they can't be anyone's "me"); and
+ * not a known minor — under-18s don't hold Kinweb accounts, and their profiles
+ * are managed through a guardian instead.
+ */
+export function mayBeClaimed(
+  p: Pick<PersonRecord, "privacyTier" | "lockedAt" | "claimedByUserId" | "birthYear" | "deathYear">,
+  now: Date = new Date()
+): boolean {
+  if (isLocked(p)) return false;
+  if (p.claimedByUserId !== null) return false;
+  if (isDeceased(p)) return false;
+  if (isKnownMinor(p, now)) return false;
+  return true;
+}
+
+/** Whether the viewer may invite someone to claim this profile. Family only. */
+export function mayInviteToClaim(
+  p: Pick<PersonRecord, "id" | "privacyTier" | "lockedAt" | "claimedByUserId" | "birthYear" | "deathYear">,
+  viewer: Viewer,
+  now: Date = new Date()
+): boolean {
+  if (viewer.userId === null) return false;
+  if (!mayBeClaimed(p, now)) return false;
+  return viewer.relatedPersonIds.has(p.id);
+}

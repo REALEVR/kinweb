@@ -7,8 +7,10 @@ import {
   isKnownMinor,
   isSearchable,
   mayAddRelativeTo,
+  mayBeClaimed,
   mayBePublic,
   mayEditDetails,
+  mayInviteToClaim,
   mayShowPhoto,
   PRIVATE_NAME,
   projectPerson,
@@ -201,5 +203,25 @@ describe("write gate", () => {
     const p = { ...person(), addedByUserId: "u1" };
     assert.equal(mayEditDetails(p, family([])), true);
     assert.equal(mayEditDetails(p, stranger), false);
+  });
+});
+
+describe("claiming", () => {
+  it("allows claiming an unclaimed living adult, or someone with no birth year", () => {
+    assert.equal(mayBeClaimed(person(), NOW), true);
+    assert.equal(mayBeClaimed(person({ birthYear: null }), NOW), true);
+  });
+
+  it("refuses claimed, locked, deceased and under-18 profiles", () => {
+    assert.equal(mayBeClaimed(person({ claimedByUserId: "u2" }), NOW), false);
+    assert.equal(mayBeClaimed(person({ lockedAt: new Date("2025-12-01T00:00:00Z") }), NOW), false);
+    assert.equal(mayBeClaimed(person({ deathYear: 1998 }), NOW), false);
+    assert.equal(mayBeClaimed(person({ birthYear: 2016 }), NOW), false);
+  });
+
+  it("lets only family send an invite to claim", () => {
+    assert.equal(mayInviteToClaim(person(), family(["p1"]), NOW), true);
+    assert.equal(mayInviteToClaim(person(), stranger, NOW), false);
+    assert.equal(mayInviteToClaim(person(), ANONYMOUS, NOW), false);
   });
 });
