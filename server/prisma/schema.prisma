@@ -21,7 +21,10 @@ datasource db {
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
-  passwordHash String
+  /// Null for accounts made with Google.
+  passwordHash String?
+  /// Google's permanent account id. Emails can change; this does not.
+  googleId     String?  @unique
   displayName  String
   createdAt    DateTime @default(now())
 

@@ -20,6 +20,8 @@ export const env = {
   port: Number(process.env.PORT ?? 4000),
   jwtSecret: required("JWT_SECRET", DEV_SECRET),
   clientOrigin: required("CLIENT_ORIGIN", "http://localhost:5173"),
+  /** Google OAuth web client ID. Public, not a secret. Google sign-in is off without it. */
+  googleClientId: process.env.GOOGLE_CLIENT_ID?.trim() || null,
   /** How many graph hops count as "family" for FAMILY_ONLY visibility. */
   familyDegrees: Number(process.env.FAMILY_DEGREES ?? 3),
 };
