@@ -1,0 +1,123 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Kinweb (family tree) on AWS Lambda, deployed by GitHub Actions without stored AWS keys.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Gets an email if this account's Lambda bill heads past 5 US dollars in a month.
+  CreateGitHubProvider:
+    Type: String
+    AllowedValues: ["yes", "no"]
+    Default: "yes"
+    Description: Choose no if this AWS account already has GitHub (token.actions.githubusercontent.com) as an identity provider.
+
+Conditions:
+  MakeProvider: !Equals [!Ref CreateGitHubProvider, "yes"]
+
+Resources:
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aws/lambda/kinweb, RetentionInDays: 14 }
+
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - { Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: [logs:CreateLogStream, logs:PutLogEvents], Resource: !GetAtt Logs.Arn }
+
+  # Code and settings arrive with the first GitHub deployment.
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: kinweb
+      Runtime: nodejs24.x
+      Handler: lambda.handler
+      Architectures: [x86_64]
+      MemorySize: 512
+      Timeout: 20
+      Role: !GetAtt FunctionRole.Arn
+      LoggingConfig: { LogGroup: !Ref Logs }
+      Code:
+        ZipFile: |
+          exports.handler = async () => ({ statusCode: 503, body: "Not deployed yet." });
+
+  Url:
+    Type: AWS::Lambda::Url
+    Properties: { TargetFunctionArn: !Ref Function, AuthType: NONE }
+
+  # A public website: Kinweb does its own sign-in.
+  PublicUrl:
+    Type: AWS::Lambda::Permission
+    Properties: { FunctionName: !Ref Function, Action: lambda:InvokeFunctionUrl, Principal: "*", FunctionUrlAuthType: NONE }
+  PublicInvokeViaUrl:
+    Type: AWS::Lambda::Permission
+    Properties: { FunctionName: !Ref Function, Action: lambda:InvokeFunction, Principal: "*", InvokedViaFunctionUrl: true }
+
+  GitHubProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  # Only the main branch of REALEVR/kinweb can use this, and only on this function.
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: kinweb-deploy
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - MakeProvider
+                - !Ref GitHubProvider
+                - !Sub arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: repo:REALEVR@177732097/kinweb@1366631030:ref:refs/heads/main
+      Policies:
+        - PolicyName: deploy-kinweb
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:GetFunction
+                  - lambda:GetFunctionConfiguration
+                  - lambda:GetFunctionUrlConfig
+                  - lambda:UpdateFunctionCode
+                  - lambda:UpdateFunctionConfiguration
+                Resource: !GetAtt Function.Arn
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: kinweb-lambda
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: 5, Unit: USD }
+        CostFilters: { Service: [AWS Lambda] }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 20 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+
+Outputs:
+  SiteAddress: { Value: !GetAtt Url.FunctionUrl }
+  DeployRoleArn: { Value: !GetAtt DeployRole.Arn, Description: "GitHub repository variable AWS_DEPLOY_ROLE" }
