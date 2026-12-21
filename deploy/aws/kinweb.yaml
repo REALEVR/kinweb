@@ -65,6 +65,7 @@ Resources:
     Type: AWS::IAM::OIDCProvider
     Condition: MakeProvider
     DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Url: https://token.actions.githubusercontent.com
       ClientIdList: [sts.amazonaws.com]
