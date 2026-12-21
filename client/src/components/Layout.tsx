@@ -23,7 +23,7 @@ export function Layout() {
       <header className="topbar">
         <div className="topbar-inner">
           <Link to="/" className="brand">
-            <span className="brand-mark" aria-hidden="true">✦</span> Kinweb
+            <span className="brand-mark" aria-hidden="true">✦</span> My Family Tree
           </Link>
           <nav className="nav" aria-label="Main">
             <NavLink to="/" end>Search</NavLink>
@@ -48,7 +48,7 @@ export function Layout() {
       </main>
       <footer className="footer">
         <div className="footer-inner">
-          <span><span className="brand-mark" aria-hidden="true">✦</span> Kinweb</span>
+          <span><span className="brand-mark" aria-hidden="true">✦</span> My Family Tree</span>
           <nav aria-label="Footer">
             <Link to="/#privacy">How privacy works</Link>
             <Link to="/remove">Remove a profile about you</Link>

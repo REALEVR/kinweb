@@ -29,7 +29,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   } catch {
     // fetch only rejects when the request never completed. "Failed to fetch"
     // means nothing to a person, so say what it means.
-    throw new ApiError("Can't reach Kinweb right now. Check your connection and try again.", 0);
+    throw new ApiError("Can't reach My Family Tree right now. Check your connection and try again.", 0);
   }
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {

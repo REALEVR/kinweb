@@ -123,7 +123,7 @@ async function main() {
   const withheld = await rel(locked.id, father.id, "SIBLING");
 
   // A duplicate, the way they really happen: David added his grandmother
-  // himself, name in the other order, not knowing Amina already had. Kinweb
+  // himself, name in the other order, not knowing Amina already had. My Family Tree
   // suggests merging them (same name, same year of death, a shared child), and
   // either grandchild can approve — both are family of both profiles.
   const estherAgain = await mk({

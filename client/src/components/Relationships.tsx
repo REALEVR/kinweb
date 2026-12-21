@@ -163,7 +163,7 @@ export function InvitePanel({ person, onClose }: { person: PersonView; onClose: 
   }, [person.id]);
 
   const message = link
-    ? `Hi ${name}, I've added you to our family tree on Kinweb. Open this link to claim your profile, check what it says, and add the relatives you know: ${link}`
+    ? `Hi ${name}, I've added you to our family tree on My Family Tree. Open this link to claim your profile, check what it says, and add the relatives you know: ${link}`
     : "";
 
   async function copy() {
@@ -199,7 +199,7 @@ export function InvitePanel({ person, onClose }: { person: PersonView; onClose: 
             <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer">
               Send on WhatsApp
             </a>
-            <a className="btn-ghost" href={`mailto:?subject=${encodeURIComponent("Our family tree on Kinweb")}&body=${encodeURIComponent(message)}`}>
+            <a className="btn-ghost" href={`mailto:?subject=${encodeURIComponent("Our family tree on My Family Tree")}&body=${encodeURIComponent(message)}`}>
               Send by email
             </a>
           </div>

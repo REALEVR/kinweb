@@ -83,7 +83,7 @@ function DuplicatePair({ s, onDone }: { s: MergeSuggestionView; onDone: (msg: st
           <p>
             <strong>Merge these into one profile?</strong> Nothing is lost: relationships and notes from both are
             kept. Where the two disagree, like a spelling or a year,{" "}
-            {keeps ? <>we keep what's on <strong>{keeps}</strong></> : "we keep the older profile's"}. Only Kinweb
+            {keeps ? <>we keep what's on <strong>{keeps}</strong></> : "we keep the older profile's"}. Only My Family Tree
             support can separate them again.
           </p>
           <div className="row-actions row-actions-start">

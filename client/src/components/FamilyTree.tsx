@@ -345,12 +345,12 @@ export function FamilyTree({ focusId, nodes, edges }: { focusId: string; nodes: 
                 onFocus={() => { setHover(n.id); revealCard(n.id); }}
                 onBlur={() => setHover((h) => (h === n.id ? null : h))}
                 aria-current={isFocus ? "page" : undefined}
-                aria-label={`${p.displayName}${relation ? `, ${relation.toLowerCase()}` : ""}${p.deathYear ? ", in memory" : ""}${p.claimed && !priv ? ", on Kinweb" : ""}`}>
+                aria-label={`${p.displayName}${relation ? `, ${relation.toLowerCase()}` : ""}${p.deathYear ? ", in memory" : ""}${p.claimed && !priv ? ", on My Family Tree" : ""}`}>
                 <span className="tcard-avatar" aria-hidden="true">
                   {priv ? <LockIcon /> : p.photoUrl ? <img src={p.photoUrl} alt="" /> : initials(p.displayName)}
                   {/* Never on a private card: whether a hidden relative has an
                       account is itself something they haven't chosen to share. */}
-                  {p.claimed && !priv && <span className="tcard-joined" title="Has joined Kinweb" />}
+                  {p.claimed && !priv && <span className="tcard-joined" title="Has joined My Family Tree" />}
                 </span>
                 <span className="tcard-body">
                   <span className="tcard-rel">{isFocus ? "Viewing" : relation}</span>

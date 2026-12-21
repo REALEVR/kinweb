@@ -1,4 +1,4 @@
-// Kinweb — data model
+// My Family Tree — data model
 //
 // Postgres (Neon free tier). Deliberately NOT a graph database: the brief calls
 // for a relational store with application-level traversal, and says to revisit

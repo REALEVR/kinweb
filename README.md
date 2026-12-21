@@ -1,6 +1,8 @@
-# Kinweb
+# My Family Tree
 
 A global, crowdsourced family-heritage platform. Claim your profile, connect your relatives, and watch your family tree grow organically — like a spider web, one true connection at a time.
+
+The product was called Kinweb until December 2026. The repository, package names, database name and a few internal identifiers (such as the sign-in storage key and the invite-token purpose) still say `kinweb`; renaming those would sign everyone out and break invites already sent.
 
 Full project brief: [`docs/PROJECT_BRIEF.md`](docs/PROJECT_BRIEF.md).
 
@@ -14,7 +16,7 @@ Working prototype. Sign up, add yourself, add relatives, and browse the family t
 
 Relatives **confirm** each relationship. Unconfirmed lines are drawn lighter, and **My family** lists what's waiting on you. Anyone can **invite** a relative to claim the profile they made for them, with a link that works once and can be sent on WhatsApp or by email.
 
-When the same person has been added twice, by different relatives, Kinweb spots it and asks the family: **My family** shows the two profiles side by side to compare. A merge needs a yes for each profile, from the person themselves or their family. Someone who signed up before being invited can **combine** their own profile with the one their family made.
+When the same person has been added twice, by different relatives, My Family Tree spots it and asks the family: **My family** shows the two profiles side by side to compare. A merge needs a yes for each profile, from the person themselves or their family. Someone who signed up before being invited can **combine** their own profile with the one their family made.
 
 Anyone can ask for a profile about them to be hidden, without an account, at `/remove`. It's hidden at once, and a moderator then decides the request in the **moderation console** (`/moderation`): keep it hidden, delete it for good, or reject it and restore the profile. Moderators can also undo a wrong merge, and everything they do is logged.
 

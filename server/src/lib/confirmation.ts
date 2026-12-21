@@ -16,7 +16,7 @@
  *   not confirmation — and never more than 3. The cap is a deliberate
  *   departure from "majority": in a large clan a strict majority of every
  *   claimed relative would almost never be reached, leaving the feature
- *   dead in exactly the communities Kinweb is launching with. Flagged for
+ *   dead in exactly the communities My Family Tree is launching with. Flagged for
  *   Product in docs/REVIEW.md.
  *
  * Only voters' confirmations count, and only voters may confirm.

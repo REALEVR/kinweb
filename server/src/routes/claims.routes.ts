@@ -103,7 +103,7 @@ claimsRouter.post("/claims", requireAuth, async (req, res, next) => {
     const existing = await prisma.person.findFirst({ where: { claimedByUserId: req.userId! } });
     if (existing && !combine) {
       return res.status(409).json({
-        error: "You already have your own profile on Kinweb. You can combine it with this one instead.",
+        error: "You already have your own profile on My Family Tree. You can combine it with this one instead.",
         personId: existing.id,
         canCombine: !mergeBlock(person, existing),
       });

@@ -78,7 +78,7 @@ export function HomePage() {
         <ol className="step-list">
           <li><span className="step-n">1</span><strong>Add yourself.</strong> Your profile is the centre of your web, and it starts family-only.</li>
           <li><span className="step-n">2</span><strong>Add who you know.</strong> Parents, children, partners, siblings — names and rough years are enough.</li>
-          <li><span className="step-n">3</span><strong>Watch it join up.</strong> When a relative is already on Kinweb, we flag the match for a person to confirm — never merged automatically.</li>
+          <li><span className="step-n">3</span><strong>Watch it join up.</strong> When a relative is already on My Family Tree, we flag the match for a person to confirm — never merged automatically.</li>
         </ol>
       </section>
 

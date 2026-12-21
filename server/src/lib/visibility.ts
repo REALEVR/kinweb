@@ -239,7 +239,7 @@ export function mayEditDetails(
 /**
  * Whether anyone may claim this profile as themselves. Not one already
  * claimed or locked; not a deceased person (they can't be anyone's "me"); and
- * not a known minor — under-18s don't hold Kinweb accounts, and their profiles
+ * not a known minor — under-18s don't hold My Family Tree accounts, and their profiles
  * are managed through a guardian instead.
  */
 export function mayBeClaimed(

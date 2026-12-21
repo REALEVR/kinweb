@@ -115,7 +115,7 @@ relationshipsRouter.post("/relationships/:id/confirm", requireAuth, async (req, 
     const d = describe(ctx.rel, ctx.status, ctx.people, ctx.viewer);
     if (!d.canConfirm && !d.confirmedByMe) {
       return res.status(403).json({
-        error: "Only the people in this relationship, and their close relatives on Kinweb, can confirm it.",
+        error: "Only the people in this relationship, and their close relatives on My Family Tree, can confirm it.",
       });
     }
     await prisma.relationshipConfirmation.upsert({

@@ -168,7 +168,7 @@ function RemovalCard({ r, onDone }: { r: RemovalRequest; onDone: (msg: string) =
       </ul>
       {r.contact && (
         <p className="meta">
-          Reply to <a href={`mailto:${r.contact}?subject=${encodeURIComponent("Your Kinweb removal request")}`}>{r.contact}</a>
+          Reply to <a href={`mailto:${r.contact}?subject=${encodeURIComponent("Your My Family Tree removal request")}`}>{r.contact}</a>
           {r.requester ? ` (account: ${r.requester})` : ""}
         </p>
       )}

@@ -90,7 +90,7 @@ export function PersonProfile({ personId, intro, refreshKey = 0 }: {
       <div className="state">
         <h1>This profile has been removed</h1>
         <p className="sub">
-          The person it described asked for it to be hidden, so Kinweb shows nothing about them.
+          The person it described asked for it to be hidden, so My Family Tree shows nothing about them.
           Their place in the family is kept so relatives' trees don't break.
         </p>
         <Link to="/" className="btn">Back to search</Link>
@@ -366,7 +366,7 @@ function AddRelative({ anchor, onAdded, onClose }: {
       onAdded(
         `${d.person.displayName} added as ${name}'s ${RELATION_LABEL[relation].toLowerCase()}.` +
           (d.mergeSuggestions > 0
-            ? " They may already be on Kinweb — compare them under “Possible duplicates” on My family."
+            ? " They may already be on My Family Tree — compare them under “Possible duplicates” on My family."
             : "")
       );
     } catch (err) {
