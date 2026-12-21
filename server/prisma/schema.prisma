@@ -11,6 +11,8 @@
 
 generator client {
   provider = "prisma-client-js"
+  // The second one is AWS Lambda's Linux.
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
@@ -189,4 +191,14 @@ model MergeSuggestion {
 
   @@unique([personAId, personBId])
   @@index([status, matchScore])
+}
+
+/// Counters for the rate limiter. Shared, because Lambda runs several copies of
+/// the server at once. Keys are keyed hashes, never raw IP addresses.
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
 }

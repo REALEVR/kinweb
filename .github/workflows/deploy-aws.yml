@@ -1,0 +1,73 @@
+# Publishes Kinweb to AWS Lambda. Set up once with deploy/aws/kinweb.yaml (see README).
+name: Deploy to AWS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency: deploy-aws
+
+env:
+  AWS_REGION: eu-central-1
+
+jobs:
+  deploy:
+    # Skipped until AWS has been set up.
+    if: vars.AWS_DEPLOY_ROLE != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: scripts/package-lambda.sh
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Update the database
+        working-directory: server
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npx prisma migrate deploy
+
+      - name: Update settings
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          # Keep the signing secret between deployments, or everyone is signed out. Made here the first time.
+          jwt=$(aws lambda get-function-configuration --function-name kinweb --query 'Environment.Variables.JWT_SECRET' --output text)
+          if [ "$jwt" = None ] || [ -z "$jwt" ]; then jwt=$(openssl rand -hex 32); fi
+          echo "::add-mask::$jwt"
+          # Many short-lived copies of the server share the database, so they use the
+          # transaction pooler (6543) with one connection each. Migrations above use 5432.
+          url="${DATABASE_URL/:5432\//:6543/}"
+          case "$url" in *\?*) url="$url&";; *) url="$url?";; esac
+          url="${url}pgbouncer=true&connection_limit=1"
+          echo "::add-mask::$url"
+          jq -n --arg db "$url" --arg jwt "$jwt" --arg g "$GOOGLE_CLIENT_ID" \
+            '{Variables:{NODE_ENV:"production",DATABASE_URL:$db,JWT_SECRET:$jwt,GOOGLE_CLIENT_ID:$g}}' > "$RUNNER_TEMP/env.json"
+          aws lambda update-function-configuration --function-name kinweb --environment "file://$RUNNER_TEMP/env.json" >/dev/null
+          rm "$RUNNER_TEMP/env.json"
+          aws lambda wait function-updated-v2 --function-name kinweb
+
+      - name: Update the code
+        run: |
+          aws lambda update-function-code --function-name kinweb --zip-file fileb://build/lambda.zip >/dev/null
+          aws lambda wait function-updated-v2 --function-name kinweb
+
+      - name: Check it's up
+        run: |
+          url=$(aws lambda get-function-url-config --function-name kinweb --query FunctionUrl --output text)
+          curl -sf --retry 5 --retry-all-errors "${url}api/health"
+          echo "Live at $url" >> "$GITHUB_STEP_SUMMARY"

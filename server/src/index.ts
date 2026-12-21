@@ -1,67 +1,7 @@
-import express from "express";
-import cors from "cors";
-import helmet from "helmet";
-import cookieParser from "cookie-parser";
+import { createApp } from "./app";
 import { env } from "./lib/env";
-import { serveClient } from "./lib/static";
-import { withUser } from "./middleware/auth.middleware";
-import { errorHandler } from "./middleware/error.middleware";
-import { rateLimit } from "./middleware/rateLimit.middleware";
-import { authRouter } from "./routes/auth.routes";
-import { peopleRouter } from "./routes/people.routes";
-import { erasureRouter } from "./routes/erasure.routes";
 
-const app = express();
-
-// Behind Render/Railway/Fly the client IP arrives in X-Forwarded-For; without
-// this every request appears to come from the proxy and shares one limit.
-app.set("trust proxy", 1);
-
-app.use(helmet({
-  contentSecurityPolicy: {
-    directives: {
-      // Google's sign-in button: its script, its frame, its calls home, its styles.
-      "script-src": ["'self'", "https://accounts.google.com/gsi/client"],
-      "frame-src": ["https://accounts.google.com/gsi/"],
-      "connect-src": ["'self'", "https://accounts.google.com/gsi/"],
-      "style-src": ["'self'", "'unsafe-inline'", "https://accounts.google.com/gsi/style"],
-      // Photos are https links; "Save as image" draws from a blob.
-      "img-src": ["'self'", "data:", "blob:", "https:"],
-      "upgrade-insecure-requests": env.isProduction ? [] : null,
-    },
-  },
-  // Google's sign-in window has to report back to this page, and Google checks
-  // which site the button is on. Helmet's stricter defaults block both.
-  crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
-  referrerPolicy: { policy: "strict-origin-when-cross-origin" },
-}));
-app.use(cors({ origin: env.clientOrigin, credentials: true }));
-app.use(express.json({ limit: "1mb" }));
-app.use(cookieParser());
-app.use(withUser);
-
-app.get("/api", (_req, res) =>
-  res.json({ name: "Kinweb API", ok: true, docs: "This is the API. The app lives at the client URL; endpoints are under /api." })
-);
-app.get("/api/health", (_req, res) => res.json({ ok: true }));
-app.get("/api/config", (_req, res) => res.json({ googleClientId: env.googleClientId }));
-app.use(
-  ["/api/auth/login", "/api/auth/register", "/api/auth/google"],
-  rateLimit({ windowMs: 15 * 60_000, max: 20, message: "Too many attempts. Wait a few minutes and try again." })
-);
-app.use(
-  "/api/erasure",
-  rateLimit({ windowMs: 60 * 60_000, max: 10, message: "Too many requests from this connection. Try again in an hour, or contact us." })
-);
-app.use("/api/auth", authRouter);
-app.use("/api/people", peopleRouter);
-app.use("/api/erasure", erasureRouter);
-
-serveClient(app);
-
-app.use(errorHandler);
-
-app.listen(env.port, () => {
+createApp().listen(env.port, () => {
   // eslint-disable-next-line no-console
   console.log(`Kinweb API on :${env.port}`);
 });

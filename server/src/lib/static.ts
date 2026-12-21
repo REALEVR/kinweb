@@ -7,7 +7,7 @@ import express, { type Express } from "express";
  * the whole app. In development Vite serves the client and this does nothing.
  */
 export function serveClient(app: Express) {
-  const dist = path.resolve(__dirname, "../../../client/dist");
+  const dist = process.env.CLIENT_DIST ?? path.resolve(__dirname, "../../../client/dist");
   const index = path.join(dist, "index.html");
   if (!existsSync(index)) return false;
 
