@@ -35,18 +35,30 @@ These are judgement calls rather than bugs, so they belong to the people named.
 
 1. **Should a public tree show "Private relative" placeholders at all? (Legal + Product)** The public can currently see *that* Amina has a sibling who has a child, but not who they are. Ancestry and MyHeritage do the same. A stricter option is to hide living people completely from non-family. That's a one-line change in `projectPerson`, but it makes public trees look broken.
 2. **Deceased relatives can never be made public. (Product)** Only a claimant can make a profile public, and the dead can't claim. So the "main source of genealogical value" stays family-only forever. Options: let the person who added a deceased profile publish it after a waiting period, or let a majority of linked relatives do so.
-3. **Removal locks first and is reviewed afterwards, with no review tool yet. (Ops)** Wrongly locked profiles need a way back, and `ERASE` requests need someone to actually delete the data. Today both mean editing the database by hand. Someone needs to own this before real users arrive.
+3. **Removal locks first and is reviewed afterwards. (Ops)** The moderation console now does the review (see the update below), but someone still needs to own the queue before real users arrive. Requests should be decided within a set time, and nothing yet alerts anyone when one comes in.
 4. **The "family" radius is 3 steps (`FAMILY_DEGREES=3`). (Legal)** That makes second cousins' spouses "family". It's worth confirming that this matches what users will expect "family-only" to mean.
 5. **How many relatives must confirm a relationship? (Product)** The brief says "a majority of linked relatives". As built, the people who count are those with an account within two steps. A strict majority of them is required, but never fewer than 2 and **never more than 3**. Without the cap, a strict majority in a large clan would almost never be reached, and the feature would be dead in the communities Kinweb is launching with. The rule is in one function, `confirmationState` in `server/src/lib/confirmation.ts`, so it's easy to change.
 6. **Claiming makes your own word required. (Product)** When someone claims their profile, their relationships go back to "waiting on them", even ones relatives had already confirmed. Nobody stays confirmed as someone's parent without saying so themselves. Those relationships are first in their list to review, but their tree looks less confirmed for a moment right after claiming.
 7. **Invite links are the only way to claim. (Product + Legal)** A family member who can see the profile creates a link and sends it. Whoever opens it can claim the profile, so a forwarded link reaches the wrong person. Safeguards: a link works once and expires after 14 days, the inviter must still be family when it's used, minors' and deceased people's profiles can't be claimed, and every claim is recorded with its inviter (`ClaimRequest.invitedByUserId`). There's no way yet for a relative to take over a deceased or minor relative's profile as its steward.
-8. **Merging two profiles joins two families. (Product + Legal)** Once Paul's "Namusoke Florence" and Amina's "Florence Namusoke" are merged, Paul is within three steps of Amina's parents and can see their family-only profiles. That is what a merge is for, but it's a disclosure, so it needs a yes for *each* profile. A claimed profile is spoken for only by its owner. An unclaimed one is spoken for by its family. One person often covers both sides, as when Amina finds her grandmother entered twice. Any "different people" ends the suggestion for good. Two questions for the team: is family consent enough for an unclaimed living person, or should only deceased profiles merge that way? And should a merge be reversible in the app, not only by support? Today a merge records everything needed to undo it (`MergeSuggestion.resolution`), but undoing it means editing the database.
+8. **Merging two profiles joins two families. (Product + Legal)** Once Paul's "Namusoke Florence" and Amina's "Florence Namusoke" are merged, Paul is within three steps of Amina's parents and can see their family-only profiles. That is what a merge is for, but it's a disclosure, so it needs a yes for *each* profile. A claimed profile is spoken for only by its owner. An unclaimed one is spoken for by its family. One person often covers both sides, as when Amina finds her grandmother entered twice. Any "different people" ends the suggestion for good. One question for the team: is family consent enough for an unclaimed living person, or should only deceased profiles merge that way? A wrong merge can now be undone by a moderator.
 9. **Living strangers' duplicates are never suggested across families. (Legal)** Telling someone "a profile matching your mother exists in a family you can't see" would itself be a disclosure. Such a pair is recorded but shown to nobody. The way it gets resolved is the invite: a relative invites the person, and if that person already has their own profile, they can **combine and claim**. That way the person themselves decides.
+10. **What an erasure keeps. (Legal)** Deleting a profile wipes its name, dates, notes and photo. It also wipes duplicates merged into it, notes left when it was claimed, and the snapshot stored with any merge. The profile becomes a locked placeholder, so relatives' trees don't break. Three things are kept on purpose:
+    - the request's own reason and contact email, as the record that the request was honoured;
+    - the relationships, which also belong to the relatives at the other end;
+    - the log entry, which holds ids and counts only.
+
+    Legal should confirm that this is the right line, and set how long the request record is kept.
+11. **One moderator decides alone. (Ops + Legal)** Any moderator can delete a profile for good. Safeguards:
+    - Moderators can't decide about their own family.
+    - Every action is logged with their name.
+    - Rejecting a request and undoing a merge require a reason.
+
+    For permanent deletion, a second moderator's sign-off may be worth it once there's a team. Moderators also see names and years of family-only profiles, never bios, notes or the family around them. Legal should confirm that access is acceptable, and moderators need a written policy before they start.
 
 ## Recommended next steps, in priority order
 
 1. ~~**Merge review.**~~ Done: see the update below.
-2. **A moderation console** for removal requests (see decision 3). It should also be able to undo a merge (decision 8).
+2. ~~**A moderation console.**~~ Done: see the update below. Next for it: an email to the requester when a request is decided, and an alert when one arrives.
 3. **Session hardening.** The token sits in `localStorage`, so any XSS bug exposes it. Move it to an `httpOnly` cookie (the server already reads one) once the client and API share a domain.
 4. **Photos.** `photoUrl` is accepted but there's no upload. Uploads also need EXIF stripping and the guardian rule for minors' photos.
 5. **Performance, only when measured.** The bounded breadth-first search is fine at this scale, as the brief says. A recursive CTE is the next step if traversal ever shows up as slow.
@@ -71,6 +83,33 @@ Built as the second update, after confirmation and claim flows.
 - **Combine and claim.** Someone who signed up first and then got an invite is no longer stuck with two profiles. The invite page offers to combine them. Their own details win, and the family's links stay intact.
 - **Removal still wins.** A removal request made through either profile's id locks the survivor, and the hidden duplicate too.
 - **Tests.** 26 new server tests: matching, merge planning, and who may speak for a profile. 5 new client tests. Checked in a browser: Amina merges her grandmother, the old link redirects, and Ruth combines her own profile with the one Amina made. Checked against the API: a stranger sees and can do nothing. Paul's yes alone doesn't merge, and Amina's completes it. A "different people" answer is final. And a stranger who makes a profile named like Amina's living mother is shown nothing, nor is Amina.
+
+## Update: moderation console
+
+Built as the third update, at `/moderation`, for accounts with the moderator role.
+
+- **Who's a moderator.** The role is stored on the account and granted only from the server (`npm run moderator -w server -- grant <email>`), never through the app. It's checked against the database on every request, so revoking it takes effect at once. Anyone else gets a 404, and the link isn't shown to them.
+- **Removal requests.** Waiting requests are listed oldest first. Each shows:
+  - the profile's name and years, whether it's claimed, and how many relationships it has;
+  - the reason given, and how to reply;
+  - plain evidence about who asked: the claimant, the guardian, the person who added the profile, or someone without an account.
+
+  The decisions:
+  - **Keep it hidden** confirms a lockdown.
+  - **Delete permanently** (with a confirm step) wipes the personal data, as in decision 10.
+  - **Reject** (a reason is required) unlocks the profile. It goes back to exactly how visible it was before, because the tier is now recorded when a request locks a profile. If another request still stands, or there's no record of the old tier, it stays locked rather than guessing.
+- **Undoing merges.** Merges are listed newest first, with a name search. "Undo merge" puts every relationship back where it was, takes back details and confirmations the merge copied across, and returns a combined claim to the profile it came from. The pair is never suggested again. What people changed after the merge stays as they left it: a relationship removed since stays removed. Undoing never widens visibility.
+- **The log** lists every decision, with who made it and their reason. It holds ids and counts, never erased details.
+- **Bug fixed along the way.** When someone combined their own profile with the one their family made, the merge didn't record that the name had changed. An undo would have left the family's profile with the person's chosen name. The new undo test caught it.
+- **Tests.** 12 new server tests: the reject and unlock rule, erasure, the merge record scrub, the evidence text, and the undo plan. 2 new client tests. Checked against the API:
+  - a non-moderator gets 404, and a revoked moderator is refused at once;
+  - rejecting a request restores Florence as public;
+  - deleting wipes the profile, its merged duplicate and the merge record, after which undo is refused;
+  - undoing Esther's merge restores Sarah's three parent links and David's confirmation;
+  - undoing Ruth's combine gives her claim back;
+  - a moderator can't act on their own family.
+
+  Run in a browser at desktop and phone widths, with no console errors.
 
 ## How this was checked
 

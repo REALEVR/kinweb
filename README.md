@@ -16,7 +16,7 @@ Relatives **confirm** each relationship. Unconfirmed lines are drawn lighter, an
 
 When the same person has been added twice, by different relatives, Kinweb spots it and asks the family: **My family** shows the two profiles side by side to compare. A merge needs a yes for each profile, from the person themselves or their family. Someone who signed up before being invited can **combine** their own profile with the one their family made.
 
-Anyone can ask for a profile about them to be hidden, without an account, at `/remove`.
+Anyone can ask for a profile about them to be hidden, without an account, at `/remove`. It's hidden at once, and a moderator then decides the request in the **moderation console** (`/moderation`): keep it hidden, delete it for good, or reject it and restore the profile. Moderators can also undo a wrong merge, and everything they do is logged.
 
 A full review of the codebase, covering what was found, what was fixed, and the open decisions, is in [`docs/REVIEW.md`](docs/REVIEW.md).
 
@@ -34,6 +34,7 @@ The brief calls privacy "the load-bearing wall", so it is built as one. Every re
 | Under-18s are **never** public and **never** searchable — by anyone, including family | `isKnownMinor`, `isSearchable` |
 | A minor's photo needs a guardian account attached | `mayShowPhoto` |
 | Anyone can request lockdown **without an account** | `POST /api/erasure` |
+| Moderators decide removals but never about their own family, and every decision is logged | `lib/moderation.ts`, `ModerationAction` |
 | A locked node discloses nothing but keeps its edges | `projectPerson` |
 | Cause-of-death stays freeform text, never structured health data | `Person.deceasedNotes` |
 | Duplicates are merged only with a yes for **each** profile, never automatically | `maySpeakForInMerge`, `approveSuggestion` |
@@ -47,7 +48,7 @@ Two decisions worth knowing about, both deliberately conservative:
 - **Unknown birth year is not treated as adult.** We cannot prove a living person with no recorded birth year is over 18, so they cannot go public. The cost is that a claimant supplies a birth year before opting in; deceased profiles — the main genealogical value — are unaffected.
 - **Erasure locks first, adjudicates second.** A wrongly-locked node is a reversible inconvenience; a slowly-locked one exposes someone who asked not to be listed.
 
-`npm test -w server` covers all of the above: 72 cases. `npm test -w client` covers the kinship labels, the tree layout and the duplicate-review text.
+`npm test -w server` covers all of the above: 84 cases. `npm test -w client` covers the kinship labels, the tree layout, the duplicate-review text and the console's helpers.
 
 ## Stack
 
@@ -74,7 +75,7 @@ npm run db:seed        # a small invented family that demonstrates every privacy
 npm run dev            # API on :4000, client on :5173
 ```
 
-The seed has two accounts, `amina@example.com` and `david@example.com`, both with password `password123`. It is throwaway demo data — no real person is represented, and those credentials must not be reused anywhere.
+The seed has three accounts, all with password `password123`: `amina@example.com`, `david@example.com`, and `moderator@example.com`, which opens the moderation console. Grant the role to another account with `npm run moderator -w server -- grant <email>`. It is throwaway demo data — no real person is represented, and those credentials must not be reused anywhere.
 
 Worth doing once seeded: search as a signed-out visitor. `Nakato` returns a public profile. `Mukasa` returns nothing, because living relatives are family-only. `Grace` returns nothing, because she is 10. Open Amina's profile while signed out: her deceased grandparents are named, and every living relative shows as "Private relative". Then sign in as Amina and see the same tree in full.
 

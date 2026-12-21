@@ -308,3 +308,31 @@ button.btn-sm, .btn-sm { padding: 6px 12px; font-size: 13.5px; }
 .dupe-rels .meta { display: inline; }
 .dupe-confirm p { margin: 0 0 10px; font-size: 14.5px; }
 @media (max-width: 560px) { .dupe-sides { grid-template-columns: 1fr; } }
+
+/* Moderation console */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.tag-danger { border-color: var(--err); color: var(--err); }
+.mod-nav { margin: 4px 0 18px; }
+.mod-count { display: inline-block; min-width: 20px; margin-left: 6px; padding: 0 6px; border-radius: 10px; background: var(--err); color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
+.mod-filter { margin: 0 0 14px; }
+.mod-filter .seg-btn { padding: 5px 11px; font-size: 13.5px; }
+.mod-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.mod-item { border: 1px solid var(--line); border-radius: 12px; background: var(--card); padding: 14px 18px; display: grid; gap: 8px; }
+.mod-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.mod-reason { margin: 0; padding: 6px 12px; border-left: 3px solid var(--line); font-style: italic; overflow-wrap: anywhere; }
+.mod-signals { margin: 0; padding-left: 18px; font-size: 14px; display: grid; gap: 2px; }
+.mod-confirm { gap: 10px; border-top: 1px solid var(--line); padding-top: 12px; }
+.mod-confirm p { margin: 0; font-size: 14.5px; }
+.mod-search { display: flex; gap: 8px; margin: 12px 0 14px; max-width: 420px; }
+.mod-search input { flex: 1; }
+.mod-note { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.mod-log .mod-item { padding: 10px 16px; gap: 4px; }
+.mod-head .tag { margin-left: 0; }
+
+/* Narrow screens: keep each nav label on one line; the nav takes its own row
+   if it doesn't fit beside the brand (a moderator has four items). */
+.nav a, .nav .btn-ghost { white-space: nowrap; }
+@media (max-width: 520px) {
+  .topbar-inner { flex-wrap: wrap; row-gap: 4px; }
+  .nav a { padding: 6px 8px; }
+}

@@ -108,6 +108,8 @@ export function planFields(survivor: MergeablePerson, merged: MergeablePerson, p
   const deceasedNotes = joinText(first.deceasedNotes, second.deceasedNotes);
   if (bio !== survivor.bio) filled.push("bio");
   if (deceasedNotes !== survivor.deceasedNotes) filled.push("deceasedNotes");
+  // The name isn't filled (there's always one) but can be replaced.
+  if (first.displayName !== survivor.displayName) filled.push("displayName");
   const claimedByUserId = survivor.claimedByUserId ?? merged.claimedByUserId;
 
   return {
@@ -173,6 +175,133 @@ export function planEdges(survivorId: string, mergedId: string, edges: EdgeRow[]
     const into = existing.get(k);
     if (into) plan.fold.push({ from: e.id, into });
     else { plan.move.push({ id: e.id, personAId: a, personBId: b }); existing.set(k, e.id); }
+  }
+  return plan;
+}
+
+/* ─── Undoing a merge ────────────────────────────────────────────────────────
+ * A moderator can separate two profiles merged by mistake. merge.ts records
+ * what it needs for that in MergeSuggestion.resolution (a MergeRecord); this
+ * works out what to change back, given what has happened since.
+ */
+
+/** A relationship of the merged profile, as it was before the merge. */
+export interface RecordedEdge {
+  id: string;
+  personAId: string;
+  personBId: string;
+  type: string;
+  addedByUserId: string | null;
+  confirmers: string[];
+}
+
+/** The fields merge.ts saves from the survivor before overwriting them. */
+export interface SavedFields {
+  displayName: string;
+  birthYear: number | null;
+  birthYearIsExact: boolean;
+  deathYear: number | null;
+  deathYearIsExact: boolean;
+  photoUrl: string | null;
+  bio: string | null;
+  deceasedNotes: string | null;
+  privacyTier: string;
+  claimedByUserId: string | null;
+  claimedAt: string | null;
+  guardianUserId: string | null;
+}
+
+export interface MergeRecord {
+  survivorId: string;
+  mergedId: string;
+  filled: string[];
+  folded: { from: string; into: string }[];
+  /** Every relationship that touched the merged profile, before. */
+  edgesBefore: RecordedEdge[];
+  /** Confirmations the merge added to a kept relationship while folding. */
+  foldCopied: { into: string; userIds: string[] }[];
+  /** Profiles that had been merged into the merged one, re-pointed. */
+  chained: string[];
+  survivorBefore: SavedFields;
+  mergedBefore: { claimedByUserId: string | null; claimedAt: string | null };
+}
+
+/** Whether a stored resolution carries everything an undo needs. */
+export function isUndoable(r: unknown): r is MergeRecord {
+  if (!r || typeof r !== "object") return false;
+  const m = r as Partial<MergeRecord>;
+  return typeof m.survivorId === "string" && typeof m.mergedId === "string" &&
+    Array.isArray(m.edgesBefore) && Array.isArray(m.foldCopied) && Array.isArray(m.chained) &&
+    !!m.survivorBefore && !!m.mergedBefore;
+}
+
+export interface UndoPlan {
+  /** Relationships to point back at the merged profile. */
+  restore: { id: string; personAId: string; personBId: string }[];
+  /** Relationships that were folded away, to recreate as they were. */
+  recreate: RecordedEdge[];
+  /** Confirmations to take back off the relationships they were folded into. */
+  uncopy: { relationshipId: string; userId: string }[];
+  /** Relationships removed by someone since the merge: left removed. */
+  skipped: string[];
+  /** Survivor fields to put back. */
+  survivorData: Partial<Omit<SavedFields, "claimedAt">> & { claimedAt?: Date | null };
+  /** The merged profile's claim, if the merge had moved it. */
+  mergedClaim: { claimedByUserId: string; claimedAt: Date | null } | null;
+}
+
+const FIELD_GROUPS: Record<string, (keyof SavedFields)[]> = {
+  displayName: ["displayName"],
+  birthYear: ["birthYear", "birthYearIsExact"],
+  deathYear: ["deathYear", "deathYearIsExact"],
+  photoUrl: ["photoUrl"],
+  bio: ["bio"],
+  deceasedNotes: ["deceasedNotes"],
+};
+
+/**
+ * What to change to separate the two profiles again. Two rules:
+ * - **What people did since stays done.** A relationship removed after the
+ *   merge isn't brought back; one added to the survivor stays with it.
+ * - **Undoing never widens visibility.** The merge may have narrowed the
+ *   survivor to family-only; it stays so, and its claimant can reopen it.
+ */
+export function planUndo(
+  record: MergeRecord,
+  now: { existingEdgeIds: Set<string>; survivorClaimedBy: string | null }
+): UndoPlan {
+  const foldedFrom = new Map(record.folded.map((f) => [f.from, f.into]));
+  const plan: UndoPlan = { restore: [], recreate: [], uncopy: [], skipped: [], survivorData: {}, mergedClaim: null };
+
+  for (const e of record.edgesBefore) {
+    const into = foldedFrom.get(e.id);
+    if (into === undefined) {
+      if (now.existingEdgeIds.has(e.id)) plan.restore.push({ id: e.id, personAId: e.personAId, personBId: e.personBId });
+      else plan.skipped.push(e.id);
+    } else if (now.existingEdgeIds.has(into)) {
+      plan.recreate.push(e);
+    } else {
+      // The relationship it was folded into has been removed as wrong since.
+      plan.skipped.push(e.id);
+    }
+  }
+  for (const c of record.foldCopied) {
+    if (!now.existingEdgeIds.has(c.into)) continue;
+    for (const userId of c.userIds) plan.uncopy.push({ relationshipId: c.into, userId });
+  }
+
+  const before = record.survivorBefore;
+  const data: Record<string, unknown> = {};
+  for (const f of record.filled) for (const k of FIELD_GROUPS[f] ?? []) data[k] = before[k];
+  plan.survivorData = data as UndoPlan["survivorData"];
+
+  // The merge moved the merged profile's claim to the survivor (claim and
+  // combine): move it back, if the same person still holds it.
+  const moved = record.mergedBefore.claimedByUserId;
+  if (moved && before.claimedByUserId !== moved && now.survivorClaimedBy === moved) {
+    plan.survivorData.claimedByUserId = before.claimedByUserId;
+    plan.survivorData.claimedAt = before.claimedAt ? new Date(before.claimedAt) : null;
+    plan.mergedClaim = { claimedByUserId: moved, claimedAt: record.mergedBefore.claimedAt ? new Date(record.mergedBefore.claimedAt) : null };
   }
   return plan;
 }

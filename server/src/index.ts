@@ -12,6 +12,7 @@ import { erasureRouter } from "./routes/erasure.routes";
 import { relationshipsRouter } from "./routes/relationships.routes";
 import { claimsRouter } from "./routes/claims.routes";
 import { mergesRouter } from "./routes/merges.routes";
+import { moderationRouter } from "./routes/moderation.routes";
 
 const app = express();
 
@@ -43,6 +44,7 @@ app.use("/api/erasure", erasureRouter);
 app.use("/api", relationshipsRouter);
 app.use("/api", claimsRouter);
 app.use("/api/merges", mergesRouter);
+app.use("/api/moderation", moderationRouter);
 
 app.use(errorHandler);
 

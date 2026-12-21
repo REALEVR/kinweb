@@ -30,6 +30,14 @@ async function main() {
     create: { email: "david@example.com", passwordHash, displayName: "David" },
   });
 
+  // Can open the moderation console. Deliberately has no profile, so no
+  // family: a moderator can't decide about their own relatives.
+  await prisma.user.upsert({
+    where: { email: "moderator@example.com" },
+    update: {},
+    create: { email: "moderator@example.com", passwordHash, displayName: "Moderator", role: "MODERATOR" },
+  });
+
   const mk = (data: Parameters<typeof prisma.person.create>[0]["data"]) =>
     prisma.person.create({ data });
 
@@ -143,6 +151,24 @@ async function main() {
     },
   });
 
+  // Two removal requests waiting for a moderator. The subject of "Withheld"
+  // asked for everything to be deleted, not just hidden; someone with no link
+  // to the family had Florence's profile hidden, wrongly, and a moderator can
+  // put it back exactly as it was (public).
+  await prisma.erasureRequest.create({
+    data: {
+      personId: locked.id, kind: "ERASE", contactEmail: "withheld@example.com",
+      reason: "This is me. I asked for it to be hidden; now please delete it.",
+    },
+  });
+  await prisma.person.update({ where: { id: paternalGrandmother.id }, data: { lockedAt: new Date(), privacyTier: "LOCKED" } });
+  await prisma.erasureRequest.create({
+    data: {
+      personId: paternalGrandmother.id, kind: "LOCKDOWN", contactEmail: "random@example.com",
+      reason: "remove this", previousTier: "PUBLIC",
+    },
+  });
+
   // Let the real rule decide what's confirmed, rather than asserting it.
   const statuses = await recompute(all);
   const confirmedCount = [...statuses.values()].filter((s) => s.confirmed).length;
@@ -150,7 +176,7 @@ async function main() {
 
   console.log("Seed complete:");
   console.log({
-    signIn: ["amina@example.com / password123", "david@example.com / password123"],
+    signIn: ["amina@example.com / password123", "david@example.com / password123", "moderator@example.com / password123 (moderation console)"],
     relationships: `${confirmedCount} of ${all.length} confirmed`,
     people: 11,
     mergeSuggestions: duplicates,
@@ -161,6 +187,7 @@ async function main() {
       "deceased with unknown birth year — public is allowed",
       "LOCKED — erasure honoured, edges intact",
       "a duplicate profile (Esther, entered twice) waiting for review",
+      "two removal requests waiting for a moderator",
     ],
   });
 }

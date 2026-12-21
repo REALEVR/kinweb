@@ -28,6 +28,7 @@ export function Layout() {
           <nav className="nav" aria-label="Main">
             <NavLink to="/" end>Search</NavLink>
             {user && <NavLink to="/me">My family</NavLink>}
+            {user?.isModerator && <NavLink to="/moderation">Moderation</NavLink>}
             {ready && (user ? (
               <button
                 className="btn-ghost"

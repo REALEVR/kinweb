@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { chooseSurvivor, mergeBlock, planEdges, planFields, type MergeablePerson } from "./mergePlan";
+import { chooseSurvivor, isUndoable, mergeBlock, planEdges, planFields, planUndo, type MergeRecord, type MergeablePerson, type SavedFields } from "./mergePlan";
 
 function person(over: Partial<MergeablePerson> = {}): MergeablePerson {
   return {
@@ -49,6 +49,9 @@ describe("merging fields", () => {
     const f = planFields(person({ displayName: "Joseph Mukasa", birthYear: 1960 }), person({ id: "b", displayName: "Joseph K. Mukasa", birthYear: 1961 }), "merged");
     assert.equal(f.data.displayName, "Joseph K. Mukasa");
     assert.equal(f.data.birthYear, 1961);
+    // Recorded, so undoing the merge can put the name back.
+    assert.ok(f.filled.includes("displayName"));
+    assert.ok(f.filled.includes("birthYear"));
   });
 
   it("keeps both notes when they differ, once when they match", () => {
@@ -90,5 +93,60 @@ describe("moving relationships", () => {
       { id: "e1", personAId: "s", personBId: "x", type: "PARENT" },
       { id: "e2", personAId: "x", personBId: "m", type: "PARENT" },
     ]).conflict);
+  });
+});
+
+describe("planUndo", () => {
+  const saved: SavedFields = {
+    displayName: "Esther Nabirye", birthYear: null, birthYearIsExact: false, deathYear: 1998, deathYearIsExact: false,
+    photoUrl: null, bio: null, deceasedNotes: "Died in Jinja.", privacyTier: "PUBLIC",
+    claimedByUserId: null, claimedAt: null, guardianUserId: null,
+  };
+  const record = (over: Partial<MergeRecord> = {}): MergeRecord => ({
+    survivorId: "S", mergedId: "M",
+    filled: ["birthYear", "bio"],
+    folded: [{ from: "e2", into: "k2" }],
+    edgesBefore: [
+      { id: "e1", personAId: "M", personBId: "X", type: "PARENT", addedByUserId: "u1", confirmers: ["u1"] },
+      { id: "e2", personAId: "M", personBId: "Y", type: "PARENT", addedByUserId: "u2", confirmers: ["u2", "u3"] },
+    ],
+    foldCopied: [{ into: "k2", userIds: ["u3"] }],
+    chained: [],
+    survivorBefore: saved,
+    mergedBefore: { claimedByUserId: null, claimedAt: null },
+    ...over,
+  });
+
+  it("points moved relationships back, recreates folded ones, and takes back copied confirmations", () => {
+    const p = planUndo(record(), { existingEdgeIds: new Set(["e1", "k2"]), survivorClaimedBy: null });
+    assert.deepEqual(p.restore, [{ id: "e1", personAId: "M", personBId: "X" }]);
+    assert.deepEqual(p.recreate.map((e) => e.id), ["e2"]);
+    assert.deepEqual(p.uncopy, [{ relationshipId: "k2", userId: "u3" }]);
+    assert.deepEqual(p.skipped, []);
+  });
+
+  it("leaves relationships removed since the merge removed", () => {
+    const p = planUndo(record(), { existingEdgeIds: new Set(), survivorClaimedBy: null });
+    assert.deepEqual(p.restore, []);
+    assert.deepEqual(p.recreate, []);
+    assert.deepEqual(p.uncopy, []);
+    assert.deepEqual(p.skipped.sort(), ["e1", "e2"]);
+  });
+
+  it("puts back only the fields the merge filled, and never the privacy tier", () => {
+    const p = planUndo(record(), { existingEdgeIds: new Set(), survivorClaimedBy: null });
+    assert.deepEqual(p.survivorData, { birthYear: null, birthYearIsExact: false, bio: null });
+  });
+
+  it("moves a combined claim back to the profile it came from", () => {
+    const r = record({ mergedBefore: { claimedByUserId: "ruth", claimedAt: "2026-12-01T00:00:00.000Z" } });
+    const p = planUndo(r, { existingEdgeIds: new Set(), survivorClaimedBy: "ruth" });
+    assert.equal(p.survivorData.claimedByUserId, null);
+    assert.equal(p.mergedClaim?.claimedByUserId, "ruth");
+  });
+
+  it("recognises records made before undo was possible", () => {
+    assert.equal(isUndoable(record()), true);
+    assert.equal(isUndoable({ survivorId: "S", mergedId: "M", moved: [] }), false);
   });
 });

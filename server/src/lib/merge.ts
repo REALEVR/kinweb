@@ -26,7 +26,10 @@ import { prisma } from "./prisma";
 import { buildViewer } from "./graph";
 import { recomputeAround } from "./relationships";
 import { SUGGEST_THRESHOLD, nameTokens, normaliseName, scoreMatch, type MatchInput } from "./match";
-import { chooseSurvivor, mergeBlock, planEdges, planFields } from "./mergePlan";
+import {
+  chooseSurvivor, mergeBlock, planEdges, planFields,
+  type MergeRecord, type RecordedEdge, type SavedFields,
+} from "./mergePlan";
 import { mayShowAsMergeCandidate, maySpeakForInMerge, projectPerson, type Viewer } from "./visibility";
 
 export class MergeError extends Error {
@@ -218,14 +221,31 @@ export async function mergePeople(survivorId: string, mergedId: string, opts: Me
     const plan = planEdges(survivorId, mergedId, edges);
     if (plan.conflict) throw new MergeError(plan.conflict);
 
+    // The merged profile's relationships as they are now, confirmations and
+    // all, so a moderator can separate the two again (planUndo).
+    const ownEdges = edges.filter((e) => e.personAId === mergedId || e.personBId === mergedId);
+    const confirmations = await tx.relationshipConfirmation.findMany({
+      where: { relationshipId: { in: edges.map((e) => e.id) } },
+      select: { relationshipId: true, userId: true },
+    });
+    const confirmersOf = (id: string) => confirmations.filter((c) => c.relationshipId === id).map((c) => c.userId);
+    const edgesBefore: RecordedEdge[] = ownEdges.map((e) => ({
+      id: e.id, personAId: e.personAId, personBId: e.personBId, type: e.type,
+      addedByUserId: e.addedByUserId, confirmers: confirmersOf(e.id),
+    }));
+    const chained = (await tx.person.findMany({ where: { mergedIntoId: mergedId }, select: { id: true } })).map((p) => p.id);
+
     // Same relationship entered on both sides: keep one, carrying over every
     // confirmation the other had.
+    const foldCopied: MergeRecord["foldCopied"] = [];
     for (const { from, into } of plan.fold) {
-      const confirmers = await tx.relationshipConfirmation.findMany({ where: { relationshipId: from }, select: { userId: true } });
+      const already = new Set(confirmersOf(into));
+      const added = confirmersOf(from).filter((u) => !already.has(u));
       await tx.relationshipConfirmation.createMany({
-        data: confirmers.map((c) => ({ relationshipId: into, userId: c.userId })),
+        data: added.map((userId) => ({ relationshipId: into, userId })),
         skipDuplicates: true,
       });
+      if (added.length) foldCopied.push({ into, userIds: added });
       await tx.relationship.delete({ where: { id: from } });
     }
     for (const m of plan.move) {
@@ -242,18 +262,25 @@ export async function mergePeople(survivorId: string, mergedId: string, opts: Me
     // Anything merged into the merged profile now points straight at the survivor.
     await tx.person.updateMany({ where: { mergedIntoId: mergedId }, data: { mergedIntoId: survivorId } });
 
-    const resolution = {
+    const record: MergeRecord = {
       survivorId,
       mergedId,
+      filled: fields.filled,
+      folded: plan.fold,
+      edgesBefore,
+      foldCopied,
+      chained,
+      // What the survivor looked like before, so the merge can be undone.
+      survivorBefore: savedFields(survivor),
+      mergedBefore: { claimedByUserId: merged.claimedByUserId, claimedAt: merged.claimedAt?.toISOString() ?? null },
+    };
+    const resolution = {
+      ...record,
       prefer: opts.prefer ?? "survivor",
       moved: plan.move.map((m) => m.id),
-      folded: plan.fold,
-      filled: fields.filled,
       approvedBy: opts.approvedBy,
       ...(opts.via ? { via: opts.via } : {}),
-      // What the survivor looked like before, so a merge can be undone by hand.
-      survivorBefore: pickFields(survivor),
-    } satisfies Prisma.InputJsonValue;
+    } as unknown as Prisma.InputJsonValue;
 
     const [a, b] = sortedPair(survivorId, mergedId);
     await tx.mergeSuggestion.upsert({
@@ -284,16 +311,20 @@ export async function mergePeople(survivorId: string, mergedId: string, opts: Me
   return result;
 }
 
-function pickFields(p: Person) {
+function savedFields(p: Person): SavedFields {
   return {
     displayName: p.displayName,
     birthYear: p.birthYear,
+    birthYearIsExact: p.birthYearIsExact,
     deathYear: p.deathYear,
+    deathYearIsExact: p.deathYearIsExact,
     photoUrl: p.photoUrl,
     bio: p.bio,
     deceasedNotes: p.deceasedNotes,
     privacyTier: p.privacyTier,
     claimedByUserId: p.claimedByUserId,
+    claimedAt: p.claimedAt?.toISOString() ?? null,
+    guardianUserId: p.guardianUserId,
   };
 }
 

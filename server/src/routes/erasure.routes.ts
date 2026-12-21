@@ -40,6 +40,8 @@ erasureRouter.post("/", async (req, res, next) => {
         contactEmail: body.contactEmail ?? null,
         kind: body.kind,
         reason: body.reason ?? null,
+        // So a moderator who rejects the request can put it back as it was.
+        previousTier: person.lockedAt ? null : person.privacyTier,
       },
     });
 
