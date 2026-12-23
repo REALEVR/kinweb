@@ -1,0 +1,5 @@
+.content { max-height: 92vh; overflow-y: auto; }
+.form { display: grid; gap: var(--spacing-4); }
+.check { display: flex; align-items: center; gap: var(--spacing-2); min-height: 44px; }
+.warn { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-3); padding: var(--spacing-3); background: var(--accent); border-radius: var(--radius); font-size: 0.9rem; }
+.error { color: var(--error); font-size: 0.9rem; margin: 0; }

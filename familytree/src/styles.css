@@ -1,0 +1,42 @@
+:root {
+  --z-overlay: 400;
+  --z-spotlight: 1000;
+  --z-critical: 2000;
+  --spacing-1: 0.25rem; --spacing-2: 0.5rem; --spacing-3: 0.75rem; --spacing-4: 1rem; --spacing-6: 1.5rem;
+  --spacing-8: 2rem; --spacing-12: 3rem; --spacing-16: 4rem; --spacing-20: 5rem;
+}
+:root {
+  --background: #faf8f4; --foreground: #1b1a17; --surface: #f1ebe2; --surface-foreground: #1b1a17;
+  --card: #ffffff; --card-foreground: #1b1a17; --popup: #ffffff; --popup-foreground: #1b1a17;
+  --primary: #7a5c3e; --primary-foreground: #ffffff; --secondary: #efe6da; --secondary-foreground: #3d2e1f;
+  --accent: #f4ece1; --accent-foreground: #5a4129; --muted: #ede7dd; --muted-foreground: #6f6a60;
+  --success: #2f7a46; --success-foreground: #ffffff; --error: #a8342a; --error-foreground: #ffffff;
+  --warning: #b07a1a; --warning-foreground: #ffffff; --info: #4f6f8a; --info-foreground: #ffffff;
+  --border: #e2ddd3; --canvas: #f4efe7; --spouse: #b0563a; --sibling: #4f7a6a; --line: #8c857a;
+  --font-family-base: 'Inter Tight', ui-sans-serif, system-ui, sans-serif;
+  --font-family-display: 'Fraunces', Georgia, serif;
+  --shadow: 0 1px 2px rgba(60, 40, 20, 0.06);
+  --shadow-md: 0 4px 12px rgba(60, 40, 20, 0.08);
+  --shadow-lg: 0 12px 32px rgba(60, 40, 20, 0.12);
+  --shadow-focus: 0 0 0 3px rgba(122, 92, 62, 0.35);
+  --radius-sm: 6px; --radius: 10px; --radius-md: 12px; --radius-lg: 18px; --radius-full: 9999px;
+  --animation-duration-fast: 120ms; --animation-duration-normal: 220ms; --animation-duration-slow: 400ms;
+  color-scheme: light;
+}
+.dark {
+  --background: #171613; --foreground: #f0ece4; --surface: #23201b; --surface-foreground: #f0ece4;
+  --card: #211f1b; --card-foreground: #f0ece4; --popup: #262320; --popup-foreground: #f0ece4;
+  --primary: #d2a87f; --primary-foreground: #1b1a17; --secondary: #2e2a24; --secondary-foreground: #f0ece4;
+  --accent: #2c2822; --accent-foreground: #e9d3b8; --muted: #2a2722; --muted-foreground: #a49d91;
+  --success: #7fc99a; --success-foreground: #102016; --error: #ef8a7f; --error-foreground: #2a0f0c;
+  --warning: #e2b35c; --warning-foreground: #241906; --info: #8fb0cc; --info-foreground: #0f1a24;
+  --border: #36322c; --canvas: #1d1b17; --spouse: #e08b6b; --sibling: #86b8a5; --line: #8f887c;
+  --shadow-focus: 0 0 0 3px rgba(210, 168, 127, 0.4);
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: var(--font-family-base); background: var(--background); color: var(--foreground); line-height: 1.5; -webkit-font-smoothing: antialiased; }
+button, input, textarea, select { font: inherit; color: inherit; }
+a { color: var(--primary); }
+.site-foot { text-align: center; font-size: 0.85rem; color: var(--muted-foreground); padding: var(--spacing-6) var(--spacing-4); }

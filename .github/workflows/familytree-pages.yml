@@ -1,0 +1,52 @@
+# Builds FamilyTree (the familytree/ folder) and publishes it to GitHub Pages
+# on every push to main that touches it.
+# One-time setup: Settings → Pages → Build and deployment → Source: GitHub Actions.
+name: FamilyTree to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["familytree/**", ".github/workflows/familytree-pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: familytree
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: familytree/package-lock.json
+      - run: npm ci
+      - run: npm run build
+        env:
+          # Optional repository variables; the app falls back to src/lib/config.ts.
+          VITE_SUPABASE_URL: ${{ vars.FAMILYTREE_SUPABASE_URL }}
+          VITE_SUPABASE_KEY: ${{ vars.FAMILYTREE_SUPABASE_KEY }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: familytree/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
