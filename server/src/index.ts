@@ -9,6 +9,10 @@ import { rateLimit } from "./middleware/rateLimit.middleware";
 import { authRouter } from "./routes/auth.routes";
 import { peopleRouter } from "./routes/people.routes";
 import { erasureRouter } from "./routes/erasure.routes";
+import { relationshipsRouter } from "./routes/relationships.routes";
+import { claimsRouter } from "./routes/claims.routes";
+import { mergesRouter } from "./routes/merges.routes";
+import { moderationRouter } from "./routes/moderation.routes";
 
 const app = express();
 
@@ -23,7 +27,7 @@ app.use(cookieParser());
 app.use(withUser);
 
 app.get("/", (_req, res) =>
-  res.json({ name: "Kinweb API", ok: true, docs: "This is the API. The app lives at the client URL; endpoints are under /api." })
+  res.json({ name: "My Family Tree API", ok: true, docs: "This is the API. The app lives at the client URL; endpoints are under /api." })
 );
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.use(
@@ -37,10 +41,14 @@ app.use(
 app.use("/api/auth", authRouter);
 app.use("/api/people", peopleRouter);
 app.use("/api/erasure", erasureRouter);
+app.use("/api", relationshipsRouter);
+app.use("/api", claimsRouter);
+app.use("/api/merges", mergesRouter);
+app.use("/api/moderation", moderationRouter);
 
 app.use(errorHandler);
 
 app.listen(env.port, () => {
   // eslint-disable-next-line no-console
-  console.log(`Kinweb API on :${env.port}`);
+  console.log(`My Family Tree API on :${env.port}`);
 });

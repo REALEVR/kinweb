@@ -229,3 +229,71 @@ export function mayEditDetails(
   if (p.claimedByUserId !== null) return p.claimedByUserId === viewer.userId;
   return p.addedByUserId === viewer.userId;
 }
+
+/* ─── Claiming ──────────────────────────────────────────────────────────────
+ * Claiming says "this profile is me". It grants control: visibility, edits,
+ * and confirming relationships. So only a profile that could plausibly be the
+ * claimant may be claimed.
+ */
+
+/**
+ * Whether anyone may claim this profile as themselves. Not one already
+ * claimed or locked; not a deceased person (they can't be anyone's "me"); and
+ * not a known minor — under-18s don't hold My Family Tree accounts, and their profiles
+ * are managed through a guardian instead.
+ */
+export function mayBeClaimed(
+  p: Pick<PersonRecord, "privacyTier" | "lockedAt" | "claimedByUserId" | "birthYear" | "deathYear">,
+  now: Date = new Date()
+): boolean {
+  if (isLocked(p)) return false;
+  if (p.claimedByUserId !== null) return false;
+  if (isDeceased(p)) return false;
+  if (isKnownMinor(p, now)) return false;
+  return true;
+}
+
+/** Whether the viewer may invite someone to claim this profile. Family only. */
+export function mayInviteToClaim(
+  p: Pick<PersonRecord, "id" | "privacyTier" | "lockedAt" | "claimedByUserId" | "birthYear" | "deathYear">,
+  viewer: Viewer,
+  now: Date = new Date()
+): boolean {
+  if (viewer.userId === null) return false;
+  if (!mayBeClaimed(p, now)) return false;
+  return viewer.relatedPersonIds.has(p.id);
+}
+
+/* ─── Merging duplicates ────────────────────────────────────────────────────
+ * Merging two profiles fuses two sets of family records, so it needs someone
+ * who may speak for EACH profile (see lib/merge.ts).
+ */
+
+/**
+ * Whether the viewer may speak for this profile in a merge. A claimed profile
+ * speaks for itself — only its claimant. An unclaimed one is spoken for by its
+ * family: the same people who may add relatives to it.
+ */
+export function maySpeakForInMerge(
+  p: Pick<PersonRecord, "id" | "privacyTier" | "lockedAt" | "claimedByUserId">,
+  viewer: Viewer
+): boolean {
+  if (viewer.userId === null) return false;
+  if (isLocked(p)) return false;
+  if (p.claimedByUserId !== null) return p.claimedByUserId === viewer.userId;
+  return viewer.relatedPersonIds.has(p.id);
+}
+
+/**
+ * Whether a merge suggestion may be shown to this viewer with `other` as the
+ * profile on the far side. Never if the viewer would see only "Private
+ * relative" or a locked marker: a suggestion must not become a way to learn
+ * that a living stranger exists. Those duplicates are resolved through an
+ * invite ("claim and combine") instead, where the person themselves decides.
+ */
+export function mayShowAsMergeCandidate(other: PersonRecord, viewer: Viewer, now: Date = new Date()): boolean {
+  const view = projectPerson(other, viewer, now);
+  if (view.visibility === "LOCKED") return false;
+  if (view.visibility === "LIMITED" && view.displayName === PRIVATE_NAME) return false;
+  return true;
+}

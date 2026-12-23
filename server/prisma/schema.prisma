@@ -1,4 +1,4 @@
-// Kinweb — data model
+// My Family Tree — data model
 //
 // Postgres (Neon free tier). Deliberately NOT a graph database: the brief calls
 // for a relational store with application-level traversal, and says to revisit
@@ -25,13 +25,23 @@ model User {
   displayName  String
   createdAt    DateTime @default(now())
 
+  /// USER | MODERATOR. Granted with `npm run moderator -w server`, never
+  /// through the API, and checked against the database on every request so
+  /// revoking it takes effect at once.
+  role         String   @default("USER")
+
   claimedPeople   Person[]        @relation("PersonClaimant")
   guardianOf      Person[]        @relation("PersonGuardian")
   addedPeople     Person[]        @relation("PersonAddedBy")
   addedRelations  Relationship[]  @relation("RelationshipAddedBy")
   confirmations   RelationshipConfirmation[]
-  claimRequests   ClaimRequest[]
+  claimRequests   ClaimRequest[]  @relation("ClaimRequester")
+  claimInvites    ClaimRequest[]  @relation("ClaimInviter")
   erasureRequests ErasureRequest[]
+  mergeApprovals  MergeApproval[]
+  mergesResolved  MergeSuggestion[] @relation("MergeResolvedBy")
+  erasuresResolved ErasureRequest[] @relation("ErasureResolvedBy")
+  moderationActions ModerationAction[]
 }
 
 /// One real person. May exist without ever having consented — that is the whole
@@ -76,6 +86,13 @@ model Person {
   /// the graph so relationships do not silently break, but discloses nothing.
   lockedAt DateTime?
 
+  /// Set when this profile was merged into another as a duplicate. The row is
+  /// kept, hidden, rather than deleted: links to it redirect, the merge can be
+  /// audited and undone by hand, and erasing the survivor locks it too.
+  mergedIntoId String?
+  mergedInto   Person?  @relation("MergedInto", fields: [mergedIntoId], references: [id])
+  mergedFrom   Person[] @relation("MergedInto")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -88,6 +105,7 @@ model Person {
 
   @@index([privacyTier])
   @@index([displayName])
+  @@index([mergedIntoId])
 }
 
 /// An edge in the web. Stored once, not twice: `child` is read as the inverse of
@@ -136,7 +154,11 @@ model ClaimRequest {
   personId        String
   person          Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
   requestingUserId String
-  requestingUser  User     @relation(fields: [requestingUserId], references: [id])
+  requestingUser  User     @relation("ClaimRequester", fields: [requestingUserId], references: [id])
+  /// Who sent the invite link this claim came through. The audit trail for
+  /// "how did this account come to control this profile?".
+  invitedByUserId String?
+  invitedBy       User?    @relation("ClaimInviter", fields: [invitedByUserId], references: [id])
   evidence        String
   /// PENDING | APPROVED | REJECTED
   status          String   @default("PENDING")
@@ -166,11 +188,40 @@ model ErasureRequest {
   status          String   @default("PENDING")
   createdAt       DateTime @default(now())
   resolvedAt      DateTime?
+  resolvedByUserId String?
+  resolvedBy       User?   @relation("ErasureResolvedBy", fields: [resolvedByUserId], references: [id])
+  /// What the moderator decided and why, kept with the request.
+  resolutionNote   String?
+  /// The profile's tier before this request locked it, so a rejected request
+  /// can put it back exactly as it was. Null if it was already locked.
+  previousTier     String?
 
   @@index([status])
 }
 
+/// Everything a moderator does, append-only. Moderators can see what ordinary
+/// users can't, so what they did with it has to be answerable.
+model ModerationAction {
+  id          String   @id @default(cuid())
+  moderatorId String
+  moderator   User     @relation(fields: [moderatorId], references: [id])
+  /// HONOUR_LOCKDOWN | HONOUR_ERASE | REJECT_REMOVAL | UNDO_MERGE
+  action      String
+  /// ErasureRequest or MergeSuggestion id.
+  targetId    String
+  note        String?
+  /// What changed, for the record. Never holds erased personal data.
+  details     Json?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([targetId])
+}
+
 /// Surfaced, never auto-applied — a wrong merge is worse than a missed one.
+/// Applied only once someone speaking for EACH profile has approved (see
+/// server/src/lib/merge.ts); dismissed as soon as anyone on either side says
+/// they're different people.
 model MergeSuggestion {
   id        String @id @default(cuid())
   personAId String
@@ -180,10 +231,34 @@ model MergeSuggestion {
 
   matchScore      Float
   sharedRelatives Int    @default(0)
-  /// SUGGESTED | ACCEPTED | DISMISSED. Only ever moved off SUGGESTED by a human.
+  /// SUGGESTED | ACCEPTED | DISMISSED | REVERSED (undone by a moderator; never
+  /// suggested again). Only ever moved off SUGGESTED by a human.
   status          String @default("SUGGESTED")
   createdAt       DateTime @default(now())
 
+  resolvedAt       DateTime?
+  resolvedByUserId String?
+  resolvedBy       User?     @relation("MergeResolvedBy", fields: [resolvedByUserId], references: [id])
+  /// For an accepted merge: which profile survived, which relationships moved
+  /// or were folded into existing ones, and which fields were filled — enough
+  /// to audit it, and to reverse it by hand.
+  resolution       Json?
+
+  approvals MergeApproval[]
+
   @@unique([personAId, personBId])
   @@index([status, matchScore])
+}
+
+/// "These are the same person", from one user. Which side(s) it speaks for is
+/// worked out when the merge is attempted, from who the user is then.
+model MergeApproval {
+  id           String          @id @default(cuid())
+  suggestionId String
+  suggestion   MergeSuggestion @relation(fields: [suggestionId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User            @relation(fields: [userId], references: [id])
+  createdAt    DateTime        @default(now())
+
+  @@unique([suggestionId, userId])
 }

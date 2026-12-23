@@ -4,11 +4,14 @@ import { api, type PersonView } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useTitle } from "../lib/useTitle";
 import { PersonProfile } from "./PersonPage";
+import { PendingConfirmations } from "../components/Relationships";
+import { PossibleDuplicates } from "../components/Duplicates";
 
 export function MePage() {
   const { user, ready } = useAuth();
   const [mine, setMine] = useState<PersonView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
   useTitle("My family");
 
   useEffect(() => {
@@ -28,12 +31,28 @@ export function MePage() {
       <>
         <h1>Welcome, {user.displayName}</h1>
         <p className="sub">Let's start your family tree. It takes a minute.</p>
+        <p className="note note-top">
+          Did a relative send you an invite link? Open that link instead — it lets you claim the profile they
+          already made for you, connected to your family. Creating a new profile here would make a duplicate.
+        </p>
         <CreateSelf defaultName={user.displayName} onCreated={(p) => setMine([p])} />
       </>
     );
   }
 
-  return <PersonProfile personId={mine[0]!.id} intro={<p className="eyebrow">My family</p>} />;
+  return (
+    <PersonProfile
+      personId={mine[0]!.id}
+      refreshKey={refreshKey}
+      intro={
+        <>
+          <p className="eyebrow">My family</p>
+          <PendingConfirmations myPersonId={mine[0]!.id} onChanged={() => setRefreshKey((k) => k + 1)} />
+          <PossibleDuplicates onChanged={() => setRefreshKey((k) => k + 1)} />
+        </>
+      }
+    />
+  );
 }
 
 function CreateSelf({ defaultName, onCreated }: { defaultName: string; onCreated: (p: PersonView) => void }) {
