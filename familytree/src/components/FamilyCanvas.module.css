@@ -1,0 +1,19 @@
+.svg { display: block; }
+.link { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.spouse { stroke: var(--spouse); stroke-width: 2.5; }
+.dashed { stroke-dasharray: 6 4; }
+.sibling { stroke: var(--sibling); stroke-width: 2; stroke-dasharray: 4 4; }
+.card { cursor: pointer; outline: none; }
+.card rect { fill: var(--card); stroke: var(--border); stroke-width: 1.5; }
+.card:hover rect, .card:focus-visible rect { stroke: var(--primary); }
+.self rect { stroke: var(--primary); stroke-width: 2.5; }
+.selected rect { fill: var(--accent); stroke: var(--primary); stroke-width: 3; }
+.name { font-family: var(--font-family-display); font-weight: 600; font-size: 14px; fill: var(--foreground); }
+.dates { font-size: 12.5px; fill: var(--muted-foreground); }
+.dot { cursor: pointer; outline: none; }
+.dot circle { fill: var(--card); stroke: var(--primary); stroke-width: 2; }
+.dot.self circle { fill: var(--primary); }
+.dot.self .initials { fill: var(--primary-foreground); }
+.dot.selected circle, .dot:focus-visible circle { stroke: var(--spouse); stroke-width: 4; }
+.initials { font-weight: 700; font-size: 13px; fill: var(--primary); }
+.dotLabel { font-size: 12.5px; font-weight: 500; fill: var(--foreground); }

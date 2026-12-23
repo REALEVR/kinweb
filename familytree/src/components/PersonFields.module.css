@@ -1,0 +1,5 @@
+.fields { display: grid; gap: var(--spacing-3); }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--spacing-3); align-items: end; }
+.label { display: grid; gap: var(--spacing-1); font-weight: 500; font-size: 0.9rem; }
+.check { display: flex; align-items: center; gap: var(--spacing-2); font-size: 0.95rem; min-height: 44px; }
+.hint { color: var(--muted-foreground); font-weight: 400; font-size: 0.8rem; }
