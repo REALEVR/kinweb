@@ -27,7 +27,7 @@ import {
  * more than those projected nodes already do.
  */
 
-const G: TreeGeometry = { cardWidth: 196, cardHeight: 76, colGap: 28, rowGap: 84 };
+const G: TreeGeometry = { cardWidth: 196, cardHeight: 76, colGap: 22, rowGap: 62 };
 /** Room on the left of the canvas for the generation labels. */
 const GUTTER = 136;
 const MIN_K = 0.35;
@@ -74,7 +74,9 @@ export function FamilyTree({ focusId, nodes, edges }: { focusId: string; nodes: 
   const W = layout.width + GUTTER;
   const H = layout.height;
 
-  useEffect(() => {
+  // A layout effect, because the opening position below needs the zoom set up:
+  // as a plain effect it ran too late, and the tree opened at its top-left.
+  useLayoutEffect(() => {
     const view = viewRef.current;
     const stage = stageRef.current;
     if (!view || !stage) return;
@@ -229,12 +231,11 @@ export function FamilyTree({ focusId, nodes, edges }: { focusId: string; nodes: 
       return <path key={i} className={`${cls(!!onPath?.lit(l.a, l.b))} link-sibling`}
         d={`M${midX(a!)},${pos(a!).y} V${top} H${midX(b!)} V${pos(b!).y}`} />;
     }
-    // Descent: from the parents (the middle of a couple, if both are shown
-    // side by side) down to a shared bus, across, and down, with soft corners.
+    // Descent: a branch from the parents (the middle of a couple, if both are
+    // shown side by side) curving down to the child.
     const child = pos(l.child);
     const ps = [...l.parents].sort((p, q) => pos(p).x - pos(q).x);
     const adjacent = ps.length === 2 && Math.abs(pos(ps[1]!).x - pos(ps[0]!).x) <= G.cardWidth + G.colGap + 1;
-    const busY = child.y - G.rowGap / 2;
     const cx = child.x + G.cardWidth / 2;
     const sources = adjacent
       ? [{ ids: ps, x: (pos(ps[0]!).x + pos(ps[1]!).x + G.cardWidth) / 2, y: pos(ps[0]!).y + G.cardHeight / 2 }]
@@ -245,7 +246,7 @@ export function FamilyTree({ focusId, nodes, edges }: { focusId: string; nodes: 
     // Lit lines are drawn last so they sit on top of the dimmed ones.
     const paths = sources.map((s, j) => {
       const isLit = !!onPath && s.ids.some((p) => onPath.litDescent(p, l.child));
-      return { isLit, el: <path key={j} className={cls(isLit)} d={elbow(s.x, s.y, busY, cx, child.y)} /> };
+      return { isLit, el: <path key={j} className={cls(isLit)} d={branch(s.x, s.y, cx, child.y)} /> };
     }).sort((p, q) => Number(p.isLit) - Number(q.isLit));
     return (
       <g key={i}>
@@ -398,20 +399,11 @@ export function FamilyTree({ focusId, nodes, edges }: { focusId: string; nodes: 
   );
 }
 
-/** Down, across and down again, with rounded corners. */
-function elbow(x1: number, y1: number, busY: number, x2: number, y2: number): string {
-  const dx = x2 - x1;
-  if (Math.abs(dx) < 1) return `M${x1},${y1} V${y2}`;
-  const r = Math.min(10, Math.abs(dx) / 2, (busY - y1) / 2, (y2 - busY) / 2);
-  const s = Math.sign(dx);
-  return [
-    `M${x1},${y1}`,
-    `V${busY - r}`,
-    `Q${x1},${busY} ${x1 + s * r},${busY}`,
-    `H${x2 - s * r}`,
-    `Q${x2},${busY} ${x2},${busY + r}`,
-    `V${y2}`,
-  ].join(" ");
+/** A branch: one smooth curve from a parent down to a child. */
+function branch(x1: number, y1: number, x2: number, y2: number): string {
+  if (Math.abs(x2 - x1) < 1) return `M${x1},${y1} V${y2}`;
+  const mid = (y1 + y2) / 2;
+  return `M${x1},${y1} C${x1},${mid} ${x2},${mid} ${x2},${y2}`;
 }
 
 function LockIcon() {
