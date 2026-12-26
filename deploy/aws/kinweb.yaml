@@ -10,9 +10,15 @@ Parameters:
     AllowedValues: ["yes", "no"]
     Default: "yes"
     Description: Choose no if this AWS account already has GitHub (token.actions.githubusercontent.com) as an identity provider.
+  DomainName:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^([a-z0-9-]+\\.)+[a-z]{2,}$"
+    Description: Optional address of your own, such as family.example.com. The stack waits until its certificate's DNS record is added (see README).
 
 Conditions:
   MakeProvider: !Equals [!Ref CreateGitHubProvider, "yes"]
+  HasDomain: !Not [!Equals [!Ref DomainName, ""]]
 
 Resources:
   Logs:
@@ -60,6 +66,51 @@ Resources:
   PublicInvokeViaUrl:
     Type: AWS::Lambda::Permission
     Properties: { FunctionName: !Ref Function, Action: lambda:InvokeFunction, Principal: "*", InvokedViaFunctionUrl: true }
+
+  # The site at its own address. A function URL can't have one, so API Gateway
+  # passes everything on; the server sees the same kind of request from both.
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Condition: HasDomain
+    Properties: { DomainName: !Ref DomainName, ValidationMethod: DNS }
+  Gateway:
+    Type: AWS::ApiGatewayV2::Api
+    Condition: HasDomain
+    Properties: { Name: kinweb, ProtocolType: HTTP, DisableExecuteApiEndpoint: true }
+  GatewayToFunction:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: HasDomain
+    Properties: { ApiId: !Ref Gateway, IntegrationType: AWS_PROXY, IntegrationUri: !GetAtt Function.Arn, PayloadFormatVersion: "2.0" }
+  GatewayRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasDomain
+    Properties: { ApiId: !Ref Gateway, RouteKey: $default, Target: !Sub "integrations/${GatewayToFunction}" }
+  GatewayStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: HasDomain
+    Properties:
+      ApiId: !Ref Gateway
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings: { ThrottlingBurstLimit: 100, ThrottlingRateLimit: 50 }
+  GatewayPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasDomain
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Gateway}/*
+  Domain:
+    Type: AWS::ApiGatewayV2::DomainName
+    Condition: HasDomain
+    Properties:
+      DomainName: !Ref DomainName
+      DomainNameConfigurations: [{ CertificateArn: !Ref Certificate, EndpointType: REGIONAL, SecurityPolicy: TLS_1_2 }]
+  DomainMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    Condition: HasDomain
+    Properties: { ApiId: !Ref Gateway, DomainName: !Ref Domain, Stage: !Ref GatewayStage }
 
   GitHubProvider:
     Type: AWS::IAM::OIDCProvider
@@ -121,3 +172,11 @@ Resources:
 Outputs:
   SiteAddress: { Value: !GetAtt Url.FunctionUrl }
   DeployRoleArn: { Value: !GetAtt DeployRole.Arn, Description: "GitHub repository variable AWS_DEPLOY_ROLE" }
+  DomainTarget:
+    Condition: HasDomain
+    Value: !GetAtt Domain.RegionalDomainName
+    Description: Point your own address here with a CNAME record
+  WebhookAddress:
+    Condition: HasDomain
+    Value: !Sub https://${DomainName}/api/payments/flutterwave/webhook
+    Description: For Flutterwave, under Settings > Webhooks

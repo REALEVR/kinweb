@@ -115,7 +115,12 @@ My Family Tree runs on AWS Lambda in Frankfurt, next to its database. The server
 5. Run **Deploy to AWS** under Actions. It updates the database, settings and code. It makes the sign-in secret itself, once.
 6. **Google sign-in:** add the site address, without the final slash, to that client's *Authorized JavaScript origins* in Google Cloud. No redirect address or client secret is needed. Without `GOOGLE_CLIENT_ID` the button is hidden and email sign-in still works.
 7. **Payments:** add the GitHub secrets `FLW_SECRET_KEY` (a Flutterwave **test** key first) and `FLW_WEBHOOK_HASH` (a long random text), and run the deployment again. In Flutterwave under Settings > Webhooks, enter `<site address>/api/payments/flutterwave/webhook` and the same text as the secret hash. Payments stay off until both are set.
-8. If the site gets its own domain, set the GitHub variable `PUBLIC_URL` to it, so people come back to the right address after paying.
+8. **Own address (optional),** such as `family.realevr.com`:
+   - Enter it as `DomainName` when creating or updating the stack. The stack then waits for its certificate.
+   - In AWS Certificate Manager (Frankfurt), open the certificate and add its CNAME record to the domain's DNS. In Cloudflare set it to **DNS only**.
+   - When the stack finishes, add a CNAME record from the address to the `DomainTarget` output, also **DNS only**: proxied, every visitor would seem to come from Cloudflare and share one rate limit.
+   - Set the GitHub variable `PUBLIC_URL` to `https://family.realevr.com`, so people come back there after paying, and add it to Google's *Authorized JavaScript origins*.
+   - The Flutterwave webhook is then `https://family.realevr.com/api/payments/flutterwave/webhook`.
 
 No AWS keys are stored in GitHub: AWS accepts deployments only from this repository's `main` branch, and only for this one function.
 
