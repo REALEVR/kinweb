@@ -72,6 +72,25 @@ Worth doing once seeded: search as a signed-out visitor. `Nakato` returns a publ
 
 ## Deployment
 
-Client is a static Vite SPA and deploys to Vercel — set root directory to `client`, and `VITE_API_BASE_URL` to the API's public URL. `client/vercel.json` handles SPA routing.
+Kinweb runs on AWS Lambda in Frankfurt, next to its database. The server also serves the built client, so there is one address and no cross-site setup. [`deploy-aws.yml`](.github/workflows/deploy-aws.yml) publishes every push to `main`, once AWS is set up.
 
-The API needs a normal always-on host (Render/Railway/Fly free tiers all work) and a Neon Postgres URL. Use Neon's **pooled** connection string for the app and the **direct** one for `prisma migrate`.
+**Cost.** Lambda's free allowance is 1 million requests and 400,000 GB-seconds a month. The template also sets up an email alert at 1 US dollar of Lambda spending in a month.
+
+**Database.** The tables live in a private `kinweb` schema inside the Supabase project `swapa`. The server signs in as `kinweb_app`, a role that owns that schema and nothing else, so it can't read Swapa's data, and Swapa's API can't reach Kinweb's.
+
+### Set up once
+
+1. **AWS:** create a CloudFormation stack named `kinweb` in **Europe (Frankfurt)** from [`deploy/aws/kinweb.yaml`](deploy/aws/kinweb.yaml). Its outputs give the site address and the deploy role.
+2. **Database password:** in Supabase's SQL editor, use a long random password with letters and numbers only:
+   `alter role kinweb_app with login password '...';`
+3. **GitHub secret** `DATABASE_URL`. Copy the host from Supabase's **Connect → Session pooler**:
+   `postgresql://kinweb_app.<project-ref>:<password>@<pooler-host>:5432/postgres?schema=kinweb`
+4. **GitHub variables:** `AWS_DEPLOY_ROLE` (from step 1) and `GOOGLE_CLIENT_ID` (public).
+5. Run **Deploy to AWS** under Actions. It updates the database, settings and code. It makes the sign-in secret itself, once.
+6. **Google sign-in:** add the site address, without the final slash, to that client's *Authorized JavaScript origins* in Google Cloud. No redirect address or client secret is needed. Without `GOOGLE_CLIENT_ID` the button is hidden and email sign-in still works.
+
+No AWS keys are stored in GitHub: AWS accepts deployments only from this repository's `main` branch, and only for this one function.
+
+### Google and existing accounts
+
+If someone already has a password account, Google with the same email does **not** open it: they are asked for the password. Kinweb doesn't confirm email addresses at sign-up, so linking the two automatically would let a stranger register someone's address first and then share their account.

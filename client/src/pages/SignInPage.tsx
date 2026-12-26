@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
+import { GoogleButton } from "../components/GoogleButton";
 import { useAuth } from "../lib/auth";
 import { useTitle } from "../lib/useTitle";
 
 export function SignInPage() {
-  const { user, signIn, register } = useAuth();
+  const { user, signIn, register, signInWithGoogle } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [mode, setMode] = useState<"signin" | "register">(params.get("mode") === "register" ? "register" : "signin");
@@ -33,6 +34,19 @@ export function SignInPage() {
     }
   }
 
+  async function onGoogle(credential: string) {
+    setError(null);
+    setBusy(true);
+    try {
+      await signInWithGoogle(credential);
+      navigate("/me");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="auth">
       <h1>{mode === "signin" ? "Welcome back" : "Start your family web"}</h1>
@@ -48,6 +62,8 @@ export function SignInPage() {
         <button role="tab" aria-selected={mode === "register"} className={mode === "register" ? "tab active" : "tab"}
           onClick={() => { setMode("register"); setError(null); }}>Create account</button>
       </div>
+
+      <GoogleButton onCredential={onGoogle} />
 
       <form className="form" onSubmit={onSubmit}>
         {mode === "register" && (

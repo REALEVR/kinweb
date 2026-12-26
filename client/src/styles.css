@@ -138,6 +138,9 @@ a.card:hover { border-color: var(--accent); }
 .tabs { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 18px; }
 .tab { flex: 1; background: var(--card); color: var(--muted); border: 0; border-radius: 0; padding: 9px; }
 .tab.active { background: var(--accent); color: var(--on-accent); }
+.google-button { color-scheme: light; }
+.or { display: flex; align-items: center; gap: 12px; margin: 16px 0; color: var(--muted); font-size: 13px; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 .form { display: grid; gap: 14px; }
 .form label { display: block; font-size: 14px; font-weight: 500; }
 .form label > input:not([type="checkbox"]):not([type="radio"]), .form label > textarea { display: block; margin-top: 6px; }

@@ -69,3 +69,14 @@ jobs:
 
       - name: Build client
         run: npm run build -w client
+
+      - name: Pack for AWS Lambda
+        run: scripts/package-lambda.sh
+
+      - name: Run it in AWS's Lambda image
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci
+        run: scripts/smoke-lambda.sh
+
+      - name: Lint the AWS template
+        run: pipx run cfn-lint deploy/aws/kinweb.yaml
