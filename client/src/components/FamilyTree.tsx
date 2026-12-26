@@ -27,7 +27,7 @@ import {
  * more than those projected nodes already do.
  */
 
-const G: TreeGeometry = { cardWidth: 224, cardHeight: 88, colGap: 22, rowGap: 62 };
+const G: TreeGeometry = { cardWidth: 240, cardHeight: 88, colGap: 22, rowGap: 62 };
 /** Room on the left of the canvas for the generation labels. */
 const GUTTER = 136;
 const MIN_K = 0.35;
@@ -355,13 +355,12 @@ export function FamilyTree({ focusId, nodes, edges }: { focusId: string; nodes: 
                   {p.claimed && !priv && <span className="tcard-joined" title="Has joined My Family Tree" />}
                 </span>
                 <span className="tcard-body">
-                  <span className="tcard-rel">
-                    {isFocus ? "Viewing" : relation}
-                    {meta && !priv && <span className="tcard-age"> · {meta.replace("About", "about")}</span>}
-                  </span>
+                  <span className="tcard-rel">{isFocus ? "Viewing" : relation}</span>
                   <span className="tcard-name">{p.displayName}</span>
-                  {(priv ? meta : p.occupation) && <span className="tcard-meta">{priv ? meta : p.occupation}</span>}
-                  {p.residence && <span className="tcard-meta tcard-place">{p.residence}</span>}
+                  {p.occupation && <span className="tcard-meta">{p.occupation}</span>}
+                  <span className="tcard-meta">
+                    {[meta?.replace("About", "Age").replace(" – ", "–"), p.residence].filter(Boolean).join(" · ") || "\u00a0"}
+                  </span>
                 </span>
               </Link>
             );

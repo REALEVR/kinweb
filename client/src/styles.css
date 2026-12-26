@@ -964,4 +964,3 @@ a.tcard:hover, a.tcard:focus-visible { box-shadow: 0 0 0 3px rgb(231 201 122 / .
 .tcard .tcard-avatar img { box-shadow: none; }
 .tcard-avatar:has(img) { background: #0b0b0b; }
 .tcard .tcard-avatar { width: 54px; height: 54px; flex: none; }
-.tcard-age { font-weight: 500; opacity: .85; }
