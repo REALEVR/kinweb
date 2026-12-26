@@ -3,7 +3,8 @@ import { timingSafeEqual, createHash } from "node:crypto";
 import { env } from "./env";
 import type { VerifiedCharge } from "./emergencyRules";
 
-export const paymentsOn = () => !!env.flutterwave.secretKey;
+/** Both are needed: without our own address nobody could come back to what they paid for. */
+export const paymentsOn = () => !!env.flutterwave.secretKey && !!env.publicUrl;
 
 export class PaymentProviderError extends Error {}
 

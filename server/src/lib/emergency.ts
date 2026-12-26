@@ -100,7 +100,7 @@ export async function startUnlock(person: Person, userId: string, reason: string
   try {
     const link = await openCheckout({
       txRef: unlock.id, cents: PRICE.cents, currency: PRICE.currency,
-      redirectUrl: `${env.clientOrigin}/emergency/return`, email: user.email, name: user.displayName,
+      redirectUrl: `${env.publicUrl}/emergency/return`, email: user.email, name: user.displayName,
     });
     return { ref: unlock.id, link };
   } catch (err) {

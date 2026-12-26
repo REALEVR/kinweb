@@ -52,7 +52,7 @@ emergencyRouter.delete("/emergency-contact", requireAuth, async (req, res, next)
 
 emergencyRouter.post(
   "/people/:id/emergency/unlock",
-  rateLimit({ windowMs: 60 * 60_000, max: 20, message: "Too many attempts from this connection. Try again in an hour." }),
+  rateLimit({ name: "unlock", windowMs: 60 * 60_000, max: 20, message: "Too many attempts from this connection. Try again in an hour." }),
   requireAuth,
   async (req, res, next) => {
     try {
