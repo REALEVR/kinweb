@@ -20,6 +20,8 @@ export function erasedPersonData() {
     deathYearIsExact: false,
     photoUrl: null,
     bio: null,
+    occupation: null,
+    residence: null,
     deceasedNotes: null,
     privacyTier: "LOCKED",
     claimedByUserId: null,

@@ -5,6 +5,7 @@ import { Layout } from "./components/Layout";
 import { AuthProvider } from "./lib/auth";
 import { ClaimPage } from "./pages/ClaimPage";
 import { ModerationPage } from "./pages/ModerationPage";
+import { EmergencyReturnPage } from "./pages/EmergencyReturnPage";
 import { HomePage } from "./pages/HomePage";
 import { MePage } from "./pages/MePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -28,6 +29,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/me" element={<MePage />} />
             <Route path="/p/:id" element={<PersonPage />} />
             <Route path="/claim/:token" element={<ClaimPage />} />
+            <Route path="/emergency/return" element={<EmergencyReturnPage />} />
             <Route path="/moderation" element={<ModerationPage />} />
             <Route path="/remove" element={<RemovePage />} />
             <Route path="/remove/:id" element={<RemovePage />} />

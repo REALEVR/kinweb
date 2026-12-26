@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Link } from "react-router-dom";
 import { select } from "d3-selection";
 import { zoom, zoomIdentity, zoomTransform, type ZoomBehavior } from "d3-zoom";
-import { isPrivate, lifespan, type PersonView, type WebEdge } from "../lib/api";
+import { age, isPrivate, lifespan, type PersonView, type WebEdge } from "../lib/api";
 import {
   familySides, generationLabel, kinshipLabels, layoutTree, relationPath,
   type PathLink, type TreeGeometry, type TreeLink,
@@ -27,7 +27,7 @@ import {
  * more than those projected nodes already do.
  */
 
-const G: TreeGeometry = { cardWidth: 196, cardHeight: 76, colGap: 22, rowGap: 62 };
+const G: TreeGeometry = { cardWidth: 224, cardHeight: 88, colGap: 22, rowGap: 62 };
 /** Room on the left of the canvas for the generation labels. */
 const GUTTER = 136;
 const MIN_K = 0.35;
@@ -340,13 +340,14 @@ export function FamilyTree({ focusId, nodes, edges }: { focusId: string; nodes: 
             ].filter(Boolean).join(" ") + sideCls + state;
             const meta = priv
               ? "Living · family only"
-              : lifespan(p) ?? (p.visibility === "LIMITED" ? "Family only" : "\u00a0");
+              : (p.deathYear ? lifespan(p) : age(p)) ?? (p.visibility === "LIMITED" ? "Family only" : null);
+            const facts = [meta, p.occupation].filter(Boolean).join(" · ");
             return (
               <Link key={n.id} to={`/p/${n.id}`} className={cls} style={style} draggable={false} {...hoverProps}
                 onFocus={() => { setHover(n.id); revealCard(n.id); }}
                 onBlur={() => setHover((h) => (h === n.id ? null : h))}
                 aria-current={isFocus ? "page" : undefined}
-                aria-label={`${p.displayName}${relation ? `, ${relation.toLowerCase()}` : ""}${p.deathYear ? ", in memory" : ""}${p.claimed && !priv ? ", on My Family Tree" : ""}`}>
+                aria-label={`${p.displayName}${relation ? `, ${relation.toLowerCase()}` : ""}${facts && !priv ? `, ${facts}` : ""}${p.residence ? `, ${p.residence}` : ""}${p.deathYear ? ", in memory" : ""}${p.claimed && !priv ? ", on My Family Tree" : ""}`}>
                 <span className="tcard-avatar" aria-hidden="true">
                   {priv ? <LockIcon /> : p.photoUrl ? <img src={p.photoUrl} alt="" /> : initials(p.displayName)}
                   {/* Never on a private card: whether a hidden relative has an
@@ -354,9 +355,13 @@ export function FamilyTree({ focusId, nodes, edges }: { focusId: string; nodes: 
                   {p.claimed && !priv && <span className="tcard-joined" title="Has joined My Family Tree" />}
                 </span>
                 <span className="tcard-body">
-                  <span className="tcard-rel">{isFocus ? "Viewing" : relation}</span>
+                  <span className="tcard-rel">
+                    {isFocus ? "Viewing" : relation}
+                    {meta && !priv && <span className="tcard-age"> · {meta.replace("About", "about")}</span>}
+                  </span>
                   <span className="tcard-name">{p.displayName}</span>
-                  <span className="tcard-meta">{meta}</span>
+                  {(priv ? meta : p.occupation) && <span className="tcard-meta">{priv ? meta : p.occupation}</span>}
+                  {p.residence && <span className="tcard-meta tcard-place">{p.residence}</span>}
                 </span>
               </Link>
             );

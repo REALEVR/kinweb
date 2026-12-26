@@ -19,6 +19,8 @@ export interface MergeablePerson {
   deathYearIsExact: boolean;
   photoUrl: string | null;
   bio: string | null;
+  occupation: string | null;
+  residence: string | null;
   deceasedNotes: string | null;
   privacyTier: string;
   claimedByUserId: string | null;
@@ -68,6 +70,8 @@ export interface FieldPlan {
     deathYearIsExact: boolean;
     photoUrl: string | null;
     bio: string | null;
+    occupation: string | null;
+    residence: string | null;
     deceasedNotes: string | null;
     privacyTier: string;
     claimedByUserId: string | null;
@@ -121,6 +125,8 @@ export function planFields(survivor: MergeablePerson, merged: MergeablePerson, p
       deathYearIsExact: deathYear === first.deathYear ? first.deathYearIsExact : second.deathYearIsExact,
       photoUrl: pick("photoUrl"),
       bio,
+      occupation: pick("occupation"),
+      residence: pick("residence"),
       deceasedNotes,
       // Never widens: public only if both were.
       privacyTier: survivor.privacyTier === "PUBLIC" && merged.privacyTier === "PUBLIC" ? "PUBLIC" : "FAMILY_ONLY",
@@ -204,6 +210,8 @@ export interface SavedFields {
   deathYearIsExact: boolean;
   photoUrl: string | null;
   bio: string | null;
+  occupation: string | null;
+  residence: string | null;
   deceasedNotes: string | null;
   privacyTier: string;
   claimedByUserId: string | null;
@@ -256,6 +264,8 @@ const FIELD_GROUPS: Record<string, (keyof SavedFields)[]> = {
   deathYear: ["deathYear", "deathYearIsExact"],
   photoUrl: ["photoUrl"],
   bio: ["bio"],
+  occupation: ["occupation"],
+  residence: ["residence"],
   deceasedNotes: ["deceasedNotes"],
 };
 

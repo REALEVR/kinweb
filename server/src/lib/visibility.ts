@@ -19,6 +19,8 @@ export interface PersonRecord {
   deathYearIsExact: boolean;
   photoUrl: string | null;
   bio: string | null;
+  occupation: string | null;
+  residence: string | null;
   deceasedNotes: string | null;
   privacyTier: string;
   claimedByUserId: string | null;
@@ -130,6 +132,8 @@ export type PersonView =
       deathYearIsExact: boolean;
       photoUrl: string | null;
       bio: string | null;
+      occupation: string | null;
+      residence: string | null;
       deceasedNotes: string | null;
       verified: boolean;
       claimed: boolean;
@@ -172,6 +176,8 @@ export function projectPerson(
       deathYearIsExact: false,
       photoUrl: null,
       bio: null,
+      occupation: null,
+      residence: null,
       deceasedNotes: null,
       verified: p.verified,
       claimed: p.claimedByUserId !== null,
@@ -188,6 +194,9 @@ export function projectPerson(
     deathYearIsExact: p.deathYearIsExact,
     photoUrl: mayShowPhoto(p, now) ? p.photoUrl : null,
     bio: p.bio,
+    occupation: p.occupation,
+    // Where a child lives needs a guardian behind it, the same as their photo.
+    residence: mayShowPhoto(p, now) ? p.residence : null,
     deceasedNotes: p.deceasedNotes,
     verified: p.verified,
     claimed: p.claimedByUserId !== null,

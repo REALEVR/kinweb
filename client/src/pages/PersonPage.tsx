@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  api, firstName, initials, isPrivate, lifespan,
+  age, api, firstName, initials, isPrivate, lifespan,
   type PersonRelationship, type PersonView, type ProfileResponse, type WebEdge,
 } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -10,6 +10,8 @@ import { directRelation, kinshipLabels, type DirectRelation } from "../lib/famil
 import { PersonCard } from "../components/PersonCard";
 import { FamilyTree } from "../components/FamilyTree";
 import { FamilyWeb } from "../components/FamilyWeb";
+import { EmergencyPanel } from "../components/EmergencyContact";
+import { ProfileFields, type ProfileExtras } from "../components/ProfileFields";
 import { InvitePanel, RelationshipActions, StatusChip } from "../components/Relationships";
 
 const RELATION_LABEL: Record<DirectRelation, string> = {
@@ -124,8 +126,8 @@ export function PersonProfile({ personId, intro, refreshKey = 0 }: {
     <>
       {intro}
       <div className="profile-head">
-        <div className="avatar" aria-hidden="true">
-          {person.photoUrl ? <img src={person.photoUrl} alt="" /> : initials(person.displayName)}
+        <div className="avatar">
+          {person.photoUrl ? <img src={person.photoUrl} alt={person.displayName} /> : <span aria-hidden="true">{initials(person.displayName)}</span>}
         </div>
         <div className="profile-id">
           <h1>{person.displayName}</h1>
@@ -153,6 +155,13 @@ export function PersonProfile({ personId, intro, refreshKey = 0 }: {
         </div>
       </div>
 
+      {(age(person) || person.occupation || person.residence) && (
+        <dl className="facts">
+          {age(person) && <div><dt>Age</dt><dd>{age(person)}</dd></div>}
+          {person.occupation && <div><dt>Occupation</dt><dd>{person.occupation}</dd></div>}
+          {person.residence && <div><dt>{person.deathYear ? "Lived in" : "Lives in"}</dt><dd>{person.residence}</dd></div>}
+        </dl>
+      )}
       {person.bio && <p className="bio">{person.bio}</p>}
       {person.deceasedNotes && <p className="bio bio-notes">{person.deceasedNotes}</p>}
 
@@ -172,6 +181,8 @@ export function PersonProfile({ personId, intro, refreshKey = 0 }: {
         <PrivacyControl personId={person.id} tier={profile.privacyTier}
           effective={profile.effectiveTier ?? "FAMILY_ONLY"} hasBirthYear={!!person.birthYear} onChange={load} />
       )}
+
+      <EmergencyPanel key={`${person.id}-${user?.id ?? ""}-${person.birthYear ?? ""}`} person={person} />
 
       <div className="views">
         <ViewTabs view={view} onChange={(v) => setParams(v === "tree" ? {} : { view: v }, { replace: true })} />
@@ -335,6 +346,7 @@ function AddRelative({ anchor, onAdded, onClose }: {
   const [birthYear, setBirthYear] = useState("");
   const [deceased, setDeceased] = useState(false);
   const [deathYear, setDeathYear] = useState("");
+  const [extras, setExtras] = useState<ProfileExtras>({ photoUrl: null, occupation: "", residence: "" });
   const [bio, setBio] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -360,6 +372,7 @@ function AddRelative({ anchor, onAdded, onClose }: {
             birthYear: birthYear ? Number(birthYear) : null,
             deathYear: deceased && deathYear ? Number(deathYear) : null,
             bio: bio.trim() || null,
+            ...extras,
           }),
         }
       );
@@ -406,8 +419,9 @@ function AddRelative({ anchor, onAdded, onClose }: {
           </label>
           {deceased && <YearInput label="Year of death" value={deathYear} onChange={setDeathYear} />}
         </div>
+        <ProfileFields value={extras} onChange={setExtras} lived={deceased} />
         <label>
-          Notes <span className="hint">(optional — where they lived, what they did)</span>
+          Notes <span className="hint">(optional)</span>
           <textarea rows={2} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={2000} />
         </label>
         {error && <p className="err" role="alert">{error}</p>}
@@ -429,6 +443,9 @@ function EditDetails({ person, onSaved, onClose }: { person: PersonView; onSaved
   const [displayName, setDisplayName] = useState(person.displayName);
   const [birthYear, setBirthYear] = useState(person.birthYear ? String(person.birthYear) : "");
   const [deathYear, setDeathYear] = useState(person.deathYear ? String(person.deathYear) : "");
+  const [extras, setExtras] = useState<ProfileExtras>({
+    photoUrl: person.photoUrl ?? null, occupation: person.occupation ?? "", residence: person.residence ?? "",
+  });
   const [bio, setBio] = useState(person.bio ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -445,6 +462,10 @@ function EditDetails({ person, onSaved, onClose }: { person: PersonView; onSaved
           birthYear: birthYear ? Number(birthYear) : null,
           deathYear: deathYear ? Number(deathYear) : null,
           bio: bio.trim() || null,
+          occupation: extras.occupation,
+          residence: extras.residence,
+          // Only when changed: a photo hidden from this editor mustn't be wiped.
+          ...(extras.photoUrl !== (person.photoUrl ?? null) ? { photoUrl: extras.photoUrl } : {}),
         }),
       });
       onSaved();
@@ -469,6 +490,7 @@ function EditDetails({ person, onSaved, onClose }: { person: PersonView; onSaved
           <YearInput label="Birth year" value={birthYear} onChange={setBirthYear} />
           <YearInput label="Year of death" hint="(leave empty if living)" value={deathYear} onChange={setDeathYear} />
         </div>
+        <ProfileFields value={extras} onChange={setExtras} lived={!!deathYear} />
         <label>
           About
           <textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={2000} />
@@ -510,7 +532,7 @@ function PrivacyControl({ personId, tier, effective, hasBirthYear, onChange }: {
   // whenever the claimant had asked for it, even when the privacy gate was
   // still holding the profile at family-only.
   let explain: string;
-  if (isPublic) explain = "Anyone can find your profile in search and see your details.";
+  if (isPublic) explain = "Anyone can find your profile in search and see your photo, age, occupation and where you live. Never your emergency contact.";
   else if (requestedPublic && !hasBirthYear) explain = "You chose public, but your profile stays family-only until you add your birth year — we can't show a profile publicly without knowing its owner is an adult.";
   else if (requestedPublic) explain = "You chose public, but your profile stays family-only: profiles of under-18s are never public.";
   else explain = "Only relatives connected to you can see your details. Everyone else sees nothing.";

@@ -122,6 +122,9 @@ export async function honourRemoval(requestId: string, moderatorId: string, note
   const r = await loadPending(requestId);
   await assertNotOwnFamily(moderatorId, [r.personId]);
   const ids = await rowsOf(r.personId);
+  const owners = (await prisma.person.findMany({
+    where: { id: { in: ids }, claimedByUserId: { not: null } }, select: { claimedByUserId: true },
+  })).map((p) => p.claimedByUserId!);
 
   await prisma.$transaction(async (tx) => {
     const now = new Date();
@@ -129,6 +132,10 @@ export async function honourRemoval(requestId: string, moderatorId: string, note
     if (r.kind === "ERASE") {
       await tx.person.updateMany({ where: { id: { in: ids } }, data: { ...erasedPersonData(), lockedAt: now } });
       await tx.claimRequest.updateMany({ where: { personId: { in: ids } }, data: { evidence: "[erased]" } });
+      // Their emergency contact goes too, and what relatives wrote about them
+      // when paying to see it. The payments themselves stay on record.
+      if (owners.length) await tx.emergencyContact.deleteMany({ where: { userId: { in: owners } } });
+      await tx.emergencyUnlock.updateMany({ where: { personId: { in: ids } }, data: { reason: "[erased]" } });
       const merges = await tx.mergeSuggestion.findMany({
         where: { OR: [{ personAId: { in: ids } }, { personBId: { in: ids } }] },
         select: { id: true, status: true, resolution: true },

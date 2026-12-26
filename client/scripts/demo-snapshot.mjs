@@ -69,6 +69,7 @@ for (const [key, email] of Object.entries(ACCOUNTS)) {
     await get(`/api/people/${id}`);
     const web = await get(`/api/people/${id}/web`);
     await get(`/api/people/${id}/relationships`);
+    await get(`/api/people/${id}/emergency`);
     for (const n of web.body?.nodes ?? []) {
       queue.push(n.id);
       for (const w of String(n.displayName ?? "").toLowerCase().split(/\s+/)) if (w.length >= 2) words.add(w);

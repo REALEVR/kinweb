@@ -58,6 +58,8 @@ export interface PersonView {
   birthYear?: number | null;
   deathYear?: number | null;
   bio?: string | null;
+  occupation?: string | null;
+  residence?: string | null;
   deceasedNotes?: string | null;
   photoUrl?: string | null;
   verified?: boolean;
@@ -158,6 +160,25 @@ export function lifespan(p: PersonView): string | null {
   if (p.deathYear) return `${p.birthYear ?? "?"} – ${p.deathYear}`;
   return `b. ${p.birthYear}`;
 }
+
+/**
+ * "About 34". Only years are recorded, so it can be out by one, and it's never
+ * worked out for someone whose year of birth we don't have.
+ */
+export function age(p: PersonView, thisYear = new Date().getFullYear()): string | null {
+  if (p.visibility !== "FULL" || !p.birthYear) return null;
+  if (p.deathYear) return `Lived about ${p.deathYear - p.birthYear} years`;
+  return thisYear - p.birthYear < 1 ? "Under 1" : `About ${thisYear - p.birthYear}`;
+}
+
+export interface EmergencyContact { phone: string | null; email: string | null; note: string | null }
+export interface EmergencyPrice { amount: number; currency: string; hours: number }
+
+export type EmergencyState =
+  | { role: "none" }
+  | { role: "owner-blocked" }
+  | { role: "owner"; price: EmergencyPrice; contact: EmergencyContact | null; seenBy: { id: string; name: string; reason: string; at: string }[] }
+  | { role: "relative"; price: EmergencyPrice; paymentsOn: boolean; access: (EmergencyContact & { until: string }) | null };
 
 export function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");

@@ -31,7 +31,7 @@ function person(over: Partial<PersonRecord> = {}): PersonRecord {
     deathYear: null,
     deathYearIsExact: false,
     photoUrl: "https://example.test/a.jpg",
-    bio: "Born in Kampala.",
+    bio: "Born in Kampala.", occupation: null, residence: null,
     deceasedNotes: null,
     privacyTier: "FAMILY_ONLY",
     claimedByUserId: null,

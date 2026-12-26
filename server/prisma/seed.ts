@@ -15,6 +15,25 @@ import { suggestDuplicates } from "../src/lib/merge";
  *
  * Everything here is invented. No real person is represented.
  */
+
+/** A drawn portrait, so the sample profiles have pictures of nobody real. */
+function portrait(o: { bg: string; skin: string; hair: string; top: string; style: "short" | "long" | "wrap" | "bald"; glasses?: boolean }): string {
+  const back = o.style === "long" ? `<path d="M29 44c0-34 62-34 62 0v36H29z" fill="${o.hair}"/>` : "";
+  const front = {
+    short: `<path d="M35 47c-3-32 53-32 50 0-6-13-44-13-50 0z" fill="${o.hair}"/>`,
+    long: `<path d="M34 52c0-34 52-34 52 0-10-16-38-18-52 0z" fill="${o.hair}"/>`,
+    wrap: `<path d="M31 45c-4-38 62-38 58 0-14-9-44-9-58 0z" fill="${o.hair}"/><circle cx="60" cy="13" r="9" fill="${o.hair}"/>`,
+    bald: `<path d="M35 56c0 30 50 30 50 0-3 11-10 14-25 14s-22-3-25-14z" fill="${o.hair}"/>`,
+  }[o.style];
+  const glasses = o.glasses ? '<g fill="none" stroke="#2b2117" stroke-width="2"><circle cx="50" cy="54" r="7"/><circle cx="70" cy="54" r="7"/><path d="M57 54h6"/></g>' : "";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="${o.bg}"/>${back}` +
+    `<path d="M16 122c2-30 22-38 44-38s42 8 44 38z" fill="${o.top}"/><path d="M50 74h20v14c-4 7-16 7-20 0z" fill="${o.skin}"/>` +
+    `<ellipse cx="60" cy="54" rx="25" ry="28" fill="${o.skin}"/>${front}` +
+    `<g fill="#2b1a10"><circle cx="50" cy="54" r="2.6"/><circle cx="70" cy="54" r="2.6"/></g>${glasses}` +
+    `<path d="M51 67c5 6 13 6 18 0" fill="none" stroke="#2b1a10" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+}
+
 async function main() {
   const passwordHash = await bcrypt.hash("password123", 10);
 
@@ -45,7 +64,8 @@ async function main() {
   const aminaP = await mk({
     displayName: "Amina Nakato",
     birthYear: 1992, birthYearIsExact: true,
-    bio: "Software engineer in Kampala. Started this web.",
+    bio: "Started this web.", occupation: "Software engineer", residence: "Kampala, Uganda",
+    photoUrl: portrait({ bg: "#e8c98f", skin: "#8a5638", hair: "#1d1410", top: "#12684c", style: "long" }),
     privacyTier: "PUBLIC",
     claimedByUserId: amina.id, claimedAt: new Date(),
     addedByUserId: amina.id, verified: true,
@@ -54,13 +74,18 @@ async function main() {
   // Living relatives — default FAMILY_ONLY, untouched.
   const mother = await mk({
     displayName: "Sarah Nabirye", birthYear: 1965,
-    bio: "Teacher. Remembers everyone's birthdays.", addedByUserId: amina.id,
+    bio: "Remembers everyone's birthdays.", occupation: "Teacher", residence: "Jinja, Uganda", addedByUserId: amina.id,
+    photoUrl: portrait({ bg: "#d9b6c8", skin: "#7a4a30", hair: "#a1437a", top: "#5b2747", style: "wrap" }),
   });
   const father = await mk({
     displayName: "Joseph Mukasa", birthYear: 1961, addedByUserId: amina.id,
+    occupation: "Civil engineer", residence: "Jinja, Uganda",
+    photoUrl: portrait({ bg: "#a9c4dc", skin: "#6b4029", hair: "#8d8a86", top: "#26415c", style: "short", glasses: true }),
   });
   const brother = await mk({
     displayName: "David Mukasa", birthYear: 1997, addedByUserId: amina.id,
+    occupation: "Nurse", residence: "London, UK",
+    photoUrl: portrait({ bg: "#b8d3c0", skin: "#7d4c31", hair: "#1d1410", top: "#2c6da6", style: "short" }),
     // Claimed by David himself, through an invite from Amina.
     claimedByUserId: davidUser.id, claimedAt: new Date(),
   });
@@ -84,7 +109,8 @@ async function main() {
   // grandparent couples, and a daughter-in-law who is Grace's mother.
   const grandfather = await mk({
     displayName: "Erisa Kato", birthYear: 1931, deathYear: 1987,
-    bio: "Coffee farmer near Mukono.", privacyTier: "PUBLIC", addedByUserId: amina.id,
+    occupation: "Coffee farmer", residence: "Mukono, Uganda",
+    photoUrl: portrait({ bg: "#cfc3a6", skin: "#5f3a26", hair: "#d8d3ca", top: "#6e5420", style: "bald" }), privacyTier: "PUBLIC", addedByUserId: amina.id,
   });
   const paternalGrandmother = await mk({
     displayName: "Florence Namusoke", birthYear: 1938, deathYear: 2015,
@@ -92,6 +118,8 @@ async function main() {
   });
   const sisterInLaw = await mk({
     displayName: "Ruth Akello", birthYear: 1998, addedByUserId: amina.id,
+    occupation: "Chef", residence: "London, UK",
+    photoUrl: portrait({ bg: "#efc7a4", skin: "#8f5a3a", hair: "#3a2015", top: "#b3372b", style: "long" }),
   });
 
   // Someone who asked to be removed. Stays in the graph so edges resolve; shows
@@ -144,6 +172,14 @@ async function main() {
   // David vouches for his own household and parents, but hasn't yet reviewed
   // the grandparents — so those wait on him in his "Needs your confirmation".
   await confirm(davidUser.id, [motherAmina, fatherAmina, motherDavid, fatherDavid, davidGrace, ruthGrace, davidRuth, parents, siblings, estherAgainSarah]);
+  // David agreed that relatives may pay to see this in an emergency. The number
+  // and address are invented (example.com can't receive mail).
+  await prisma.emergencyContact.create({
+    data: {
+      userId: davidUser.id, phone: "+256700000000", email: "david.emergency@example.com",
+      note: "If I don't answer, ask for Ruth. Allergic to penicillin.",
+    },
+  });
   await prisma.claimRequest.create({
     data: {
       personId: brother.id, requestingUserId: davidUser.id, invitedByUserId: amina.id,

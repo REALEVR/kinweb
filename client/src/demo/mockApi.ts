@@ -26,6 +26,13 @@ const responses = snapshot.responses as unknown as Record<AccountKey, Record<str
 }>;
 const accounts = snapshot.accounts as Record<string, { email: string; user: unknown }>;
 
+/** Matches the seed's invented contact for David. */
+const INVENTED_CONTACT = {
+  phone: "+256700000000", email: "david.emergency@example.com",
+  note: "If I don't answer, ask for Ruth. Allergic to penicillin.",
+};
+const unlocked = new Map<string, string>();
+
 export function demoTokenFor(key: string) { return `demo:${key}`; }
 
 export async function demoFetch(path: string, init: RequestInit, token: string | null): Promise<Recorded> {
@@ -45,6 +52,30 @@ export async function demoFetch(path: string, init: RequestInit, token: string |
   }
   if (method === "POST" && url.pathname === "/api/auth/register") {
     return { status: 403, body: { error: "Signing up is off in this demo. Try one of the sample accounts in the banner above." } };
+  }
+
+  // Paying for an emergency contact works here, without any money, so the
+  // whole path can be seen. It's forgotten when the page is reloaded.
+  const emergency = url.pathname.match(/^\/api\/people\/([^/]+)\/emergency(\/unlock)?$/);
+  if (emergency) {
+    const [, id, unlock] = emergency;
+    const recorded = r[`/api/people/${id}/emergency`];
+    const offered = (recorded?.body as { role?: string } | undefined)?.role === "relative";
+    if (method === "POST" && unlock && offered) {
+      unlocked.set(`${key}:${id}`, new Date(Date.now() + 72 * 3_600_000).toISOString());
+      return { status: 201, body: { ref: id } };
+    }
+    const until = unlocked.get(`${key}:${id}`);
+    if (method === "GET" && offered) {
+      return { status: 200, body: { ...(recorded!.body as object), paymentsOn: true, access: until ? { ...INVENTED_CONTACT, until } : null } };
+    }
+  }
+  const check = url.pathname.match(/^\/api\/emergency\/unlocks\/([^/]+)\/check$/);
+  if (check) {
+    const until = unlocked.get(`${key}:${check[1]}`);
+    return until
+      ? { status: 200, body: { status: "PAID", personId: check[1], ref: check[1], access: { ...INVENTED_CONTACT, until } } }
+      : { status: 404, body: { error: "We don't have a payment with that reference." } };
   }
   if (method !== "GET") return { status: 403, body: { error: DEMO_NOTE } };
 

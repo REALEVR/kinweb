@@ -5,12 +5,14 @@ import { buildViewer } from "../lib/graph";
 import { requireAuth } from "../middleware/auth.middleware";
 import {
   effectiveTier,
+  isKnownMinor,
   isSearchable,
   mayAddRelativeTo,
   mayEditDetails,
   mayInviteToClaim,
   projectPerson,
 } from "../lib/visibility";
+import { isStoredPhoto } from "../lib/profileFields";
 import { recompute } from "../lib/relationships";
 import { resolvePersonId, suggestDuplicates, visibleSuggestionCount } from "../lib/merge";
 
@@ -30,6 +32,10 @@ const RELATIONSHIP_TYPES = ["PARENT", "SPOUSE", "SIBLING"] as const;
 
 const year = z.number().int().min(1000).max(2200);
 
+/** Optional one-line text; blank means none. */
+const shortText = z.string().trim().max(80).transform((v) => v || null).nullable().optional();
+const photo = z.string().refine(isStoredPhoto, "Choose a JPEG, PNG or WebP picture.");
+
 const personFields = z.object({
   displayName: z.string().trim().min(1, "Enter a name.").max(120),
   birthYear: year.nullable().optional(),
@@ -37,6 +43,9 @@ const personFields = z.object({
   deathYear: year.nullable().optional(),
   deathYearIsExact: z.boolean().optional(),
   bio: z.string().max(2000).nullable().optional(),
+  occupation: shortText,
+  residence: shortText,
+  photoUrl: photo.nullable().optional(),
   deceasedNotes: z.string().max(2000).nullable().optional(),
 });
 
@@ -217,6 +226,12 @@ peopleRouter.post("/", requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+/** A known minor's photo needs a guardian; say so rather than hide it silently. */
+function photoError(v: { photoUrl?: string | null; birthYear?: number | null; deathYear?: number | null }, guardianUserId: string | null): string | null {
+  const minor = isKnownMinor({ birthYear: v.birthYear ?? null, deathYear: v.deathYear ?? null });
+  return v.photoUrl && minor && !guardianUserId ? "Photos of under-18s can't be added yet: they need a parent or guardian's account attached." : null;
+}
+
 /** Correct a profile's details. Claimant, or the adder of an unclaimed profile. */
 peopleRouter.patch("/:id", requireAuth, async (req, res, next) => {
   try {
@@ -239,6 +254,9 @@ peopleRouter.patch("/:id", requireAuth, async (req, res, next) => {
     const bad = dateError(merged);
     if (bad) return res.status(400).json({ error: bad.message });
 
+    const noPhoto = photoError({ ...merged, photoUrl: fields.photoUrl }, person.guardianUserId);
+    if (noPhoto) return res.status(400).json({ error: noPhoto });
+
     const updated = await prisma.person.update({ where: { id: person.id }, data: fields });
     // A corrected name or year can reveal (or rule out) a duplicate.
     if (fields.displayName !== undefined || fields.birthYear !== undefined || fields.deathYear !== undefined) {
@@ -259,6 +277,8 @@ peopleRouter.post("/:id/relatives", requireAuth, async (req, res, next) => {
       .superRefine(checkDates)
       .parse(req.body);
     const { type, direction, ...fields } = body;
+    const noPhoto = photoError(fields, null);
+    if (noPhoto) return res.status(400).json({ error: noPhoto });
 
     const anchor = await prisma.person.findUnique({ where: { id: req.params.id } });
     if (!anchor) return res.status(404).json({ error: "No such profile." });

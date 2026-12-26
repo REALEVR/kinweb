@@ -320,6 +320,8 @@ function savedFields(p: Person): SavedFields {
     deathYearIsExact: p.deathYearIsExact,
     photoUrl: p.photoUrl,
     bio: p.bio,
+    occupation: p.occupation,
+    residence: p.residence,
     deceasedNotes: p.deceasedNotes,
     privacyTier: p.privacyTier,
     claimedByUserId: p.claimedByUserId,

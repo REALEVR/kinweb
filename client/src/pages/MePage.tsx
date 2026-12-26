@@ -3,6 +3,7 @@ import { Navigate } from "react-router-dom";
 import { api, type PersonView } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useTitle } from "../lib/useTitle";
+import { ProfileFields, type ProfileExtras } from "../components/ProfileFields";
 import { PersonProfile } from "./PersonPage";
 import { PendingConfirmations } from "../components/Relationships";
 import { PossibleDuplicates } from "../components/Duplicates";
@@ -58,6 +59,7 @@ export function MePage() {
 function CreateSelf({ defaultName, onCreated }: { defaultName: string; onCreated: (p: PersonView) => void }) {
   const [displayName, setDisplayName] = useState(defaultName);
   const [birthYear, setBirthYear] = useState("");
+  const [extras, setExtras] = useState<ProfileExtras>({ photoUrl: null, occupation: "", residence: "" });
   const [bio, setBio] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -73,6 +75,7 @@ function CreateSelf({ defaultName, onCreated }: { defaultName: string; onCreated
           displayName: displayName.trim(),
           birthYear: birthYear ? Number(birthYear) : null,
           bio: bio.trim() || null,
+          ...extras,
           claimAsSelf: true,
         }),
       });
@@ -100,6 +103,7 @@ function CreateSelf({ defaultName, onCreated }: { defaultName: string; onCreated
           <input type="number" inputMode="numeric" min={1900} max={new Date().getFullYear()} value={birthYear}
             onChange={(e) => setBirthYear(e.target.value)} placeholder="e.g. 1990" />
         </label>
+        <ProfileFields value={extras} onChange={setExtras} />
         <label>
           A line about you <span className="hint">(optional)</span>
           <textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={2000} />

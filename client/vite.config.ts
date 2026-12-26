@@ -9,7 +9,7 @@ const demoPage: Plugin = {
   transformIndexHtml: (html) =>
     html.replace(
       /<title>.*<\/title>/,
-      `<title>My Family Tree — demo</title>\n    <meta name="claude:search" content="A working demo of My Family Tree, a shared family-tree website, using invented sample families. Visitors switch between sample accounts to browse a family tree, a family web and a list of relatives, see which details stay private, review a possible duplicate profile and look at the moderation console. Nothing is saved.">`
+      `<title>My Family Tree — demo</title>\n    <meta name="claude:search" content="A working demo of My Family Tree, a shared family-tree website, using invented sample families. Visitors switch between sample accounts to browse a family tree, a family web and a list of relatives, see photos, ages, occupations and places, see which details stay private, walk through paying to unlock a relative's emergency contact (no money is taken), review a possible duplicate profile and look at the moderation console. The tree is a gold-on-black art piece in the style of the FamilyTree logo. Nothing is saved.">`
     ),
 };
 

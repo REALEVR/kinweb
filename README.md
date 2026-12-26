@@ -52,6 +52,19 @@ Two decisions worth knowing about, both deliberately conservative:
 
 `npm test -w server` covers all of the above: 84 cases. `npm test -w client` covers the kinship labels, the tree layout, the duplicate-review text and the console's helpers.
 
+## Emergency contacts and payments
+
+A person can leave a phone number, email and note for emergencies. It never appears on their profile. A relative in their family web can pay **US$10** through Flutterwave to see it for 72 hours, after saying what the emergency is. The person sees who looked, when and why, and can stop sharing at any time.
+
+The rules are in `server/src/lib/emergencyRules.ts`, with tests:
+
+- Only the person themselves can add a contact, once they've claimed their profile and its birth year shows they're an adult. Saving it needs their explicit agreement.
+- Only relatives can buy it. A stranger can't at any price, even from a public profile, and isn't told that it exists.
+- A payment counts only when Flutterwave's own record of it says it succeeded, in full, in dollars, for that unlock. What the browser or a webhook says is never enough.
+- If the contact is withdrawn after someone paid but before they saw it, the payment is marked for a refund. `npm run refunds -w server -- list` shows them; refund each one in the Flutterwave dashboard, then run `npm run refunds -w server -- done <reference>`.
+
+To switch payments on, set `FLW_SECRET_KEY` and `FLW_WEBHOOK_HASH` on the server (see `server/.env.example`; use test keys first). Until then, nobody can pay and nothing is unlocked. The Flutterwave account must be enabled for international cards to take payments from other countries. If its dashboard passes fees to customers, they pay slightly more than $10.
+
 ## Stack
 
 Matches the conventions already used elsewhere in the org, per the brief:
@@ -91,7 +104,7 @@ The API needs a normal always-on host (Render/Railway/Fly free tiers all work) a
 
 ## Demo build
 
-`npm run build:demo -w client` builds a standalone copy of the app into `client/dist-demo/`. It needs no server: it answers from `client/src/demo/snapshot.json`, which is a recording of the seed's invented families as each sample account (Amina, David, the moderator, and a signed-out visitor) is allowed to see them. A banner on every page says that the families are invented and nothing is saved, and lets visitors switch accounts. Every change is turned down with a note.
+`npm run build:demo -w client` builds a standalone copy of the app into `client/dist-demo/`. It needs no server: it answers from `client/src/demo/snapshot.json`, which is a recording of the seed's invented families as each sample account (Amina, David, the moderator, and a signed-out visitor) is allowed to see them. A banner on every page says that the families are invented and nothing is saved, and lets visitors switch accounts. Every change is turned down with a note, except unlocking an emergency contact, which is acted out without taking any money.
 
 To refresh the snapshot after changing the seed or the API, reset the database, start the API (`npm run dev`), then run `npm run demo:snapshot -w client`.
 
