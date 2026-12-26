@@ -22,4 +22,14 @@ export const env = {
   clientOrigin: required("CLIENT_ORIGIN", "http://localhost:5173"),
   /** How many graph hops count as "family" for FAMILY_ONLY visibility. */
   familyDegrees: Number(process.env.FAMILY_DEGREES ?? 3),
+  /**
+   * Payments for emergency contacts. Without a secret key they're simply off:
+   * nobody can pay, and nothing is unlocked.
+   */
+  flutterwave: {
+    secretKey: process.env.FLW_SECRET_KEY ?? "",
+    webhookHash: process.env.FLW_WEBHOOK_HASH ?? "",
+    // Overridable only outside production, to test against a stand-in.
+    baseUrl: (!isProduction && process.env.FLW_BASE_URL) || "https://api.flutterwave.com",
+  },
 };

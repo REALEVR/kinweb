@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import { safeNext } from "../lib/api";
 import { useTitle } from "../lib/useTitle";
 
 export function SignInPage() {
@@ -14,9 +15,12 @@ export function SignInPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Where to go afterwards: back to an invite, say. Same-site paths only.
+  const next = safeNext(params.get("next")) ?? "/me";
+  const claiming = next.startsWith("/claim/");
   useTitle(mode === "signin" ? "Sign in" : "Create account");
 
-  if (user) return <Navigate to="/me" replace />;
+  if (user) return <Navigate to={next} replace />;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -25,7 +29,7 @@ export function SignInPage() {
     try {
       if (mode === "signin") await signIn(email, password);
       else await register(email, password, displayName);
-      navigate("/me");
+      navigate(next);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -39,7 +43,9 @@ export function SignInPage() {
       <p className="sub">
         {mode === "signin"
           ? "Sign in to see your relatives and keep adding to the web."
-          : "Create an account, add yourself, then connect the people you know."}
+          : claiming
+            ? "Create an account, then you'll claim the profile your relative made for you."
+            : "Create an account, add yourself, then connect the people you know."}
       </p>
 
       <div className="tabs" role="tablist">

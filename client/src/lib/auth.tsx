@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, setToken } from "./api";
 
-export interface User { id: string; email: string; displayName: string }
+export interface User { id: string; email: string; displayName: string; isModerator?: boolean }
 
 interface AuthState {
   user: User | null;

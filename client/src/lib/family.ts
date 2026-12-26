@@ -330,3 +330,97 @@ export function layoutTree(
 
   return { nodes, links, width, height };
 }
+
+/* ─── Reading the tree ───────────────────────────────────────────────────────
+ * Helpers behind the tree's "how are we related?" path, the colour for each
+ * side of the family, and the generation labels.
+ */
+
+export type PathStep = "parent" | "child" | "partner" | "sibling";
+
+export interface PathLink { from: string; to: string; step: PathStep }
+
+const STEP_NAME: Record<Step, PathStep> = { P: "parent", C: "child", S: "partner", B: "sibling" };
+
+/**
+ * The shortest chain of relationships from `focus` to `target`, each link read
+ * as "to is from's <step>": Amina → (parent) Sarah → (parent) Esther. Empty if
+ * they're the same person, null if they aren't connected in view.
+ */
+export function relationPath(focus: string, target: string, edges: Edge[]): PathLink[] | null {
+  if (focus === target) return [];
+  const adj = buildAdjacency(edges);
+  const prev = new Map<string, { from: string; step: Step }>();
+  const seen = new Set([focus]);
+  const queue = [focus];
+  while (queue.length) {
+    const id = queue.shift()!;
+    for (const [n, step] of neighbours(adj, id)) {
+      if (seen.has(n)) continue;
+      seen.add(n);
+      prev.set(n, { from: id, step });
+      if (n === target) queue.length = 0;
+      else queue.push(n);
+    }
+  }
+  if (!prev.has(target)) return null;
+  const out: PathLink[] = [];
+  for (let at = target; at !== focus; ) {
+    const p = prev.get(at)!;
+    out.unshift({ from: p.from, to: at, step: STEP_NAME[p.step] });
+    at = p.from;
+  }
+  return out;
+}
+
+/**
+ * Which side of the family each relative belongs to: the people reached
+ * through one of the focus's parents but not the other (that parent's own
+ * parents, siblings, their children…). Shared relatives, like the focus's
+ * full siblings, and the focus's own household belong to neither side.
+ * Sides are named after the parents, never "maternal" and "paternal": the
+ * data records no gender, and guessing one would be invented precision.
+ */
+export function familySides(focus: string, edges: Edge[], parentOrder: (id: string) => number = () => 0): {
+  parents: string[];
+  sideOf: Map<string, number>;
+} {
+  const adj = buildAdjacency(edges);
+  const parents = [...get(adj.parents, focus)].sort((a, b) => parentOrder(a) - parentOrder(b));
+  // With more than two parents in view (a step-parent, or a duplicate not yet
+  // merged) "sides" stop meaning anything, so don't colour any.
+  if (parents.length > 2) return { parents: [], sideOf: new Map() };
+  const reached = parents.map((p) => {
+    const blocked = new Set([focus, ...parents.filter((q) => q !== p)]);
+    const seen = new Set([p]);
+    const queue = [p];
+    while (queue.length) {
+      const id = queue.shift()!;
+      for (const [n] of neighbours(adj, id)) {
+        if (seen.has(n) || blocked.has(n)) continue;
+        seen.add(n);
+        queue.push(n);
+      }
+    }
+    return seen;
+  });
+  const sideOf = new Map<string, number>();
+  reached.forEach((set, side) => {
+    for (const id of set) {
+      const elsewhere = reached.some((other, j) => j !== side && other.has(id));
+      if (!elsewhere) sideOf.set(id, side);
+    }
+  });
+  return { parents, sideOf };
+}
+
+/** "Grandparents' generation", "Amina's generation", "Children's generation", … */
+export function generationLabel(gen: number, focusName: string): string {
+  // Rows hold aunts, cousins and in-laws too, so they name a generation,
+  // not only the focus's own parents or children.
+  const up = ["", "Parents' generation", "Grandparents' generation", "Great-grandparents' generation"];
+  const down = ["", "Children's generation", "Grandchildren's generation", "Great-grandchildren's generation"];
+  if (gen === 0) return `${focusName}'s generation`;
+  if (gen < 0) return up[-gen] ?? `${-gen} generations up`;
+  return down[gen] ?? `${gen} generations down`;
+}

@@ -1,4 +1,4 @@
-# Kinweb — Project Brief (v1)
+# My Family Tree — Project Brief (v1)
 
 A global, crowdsourced family-heritage platform. Claim your profile, connect your relatives, and watch your family tree grow organically — like a spider web, one true connection at a time.
 
@@ -10,13 +10,13 @@ This product's entire premise is collecting and linking personal data about real
 
 ## The core idea
 
-Most family-tree tools are single-user documents: one person builds a tree, alone, from scratch. Kinweb treats each person as a node and each relationship as an edge in one shared, growing graph. When someone adds a parent, sibling, or cousin, Kinweb checks whether that relative already has a profile — added by someone else, somewhere else in the graph — and offers to link or merge instead of duplicating. Over time the graph stops being a collection of separate trees and becomes one connected web: your tree touches your cousin's tree touches a whole clan's tree.
+Most family-tree tools are single-user documents: one person builds a tree, alone, from scratch. My Family Tree treats each person as a node and each relationship as an edge in one shared, growing graph. When someone adds a parent, sibling, or cousin, My Family Tree checks whether that relative already has a profile — added by someone else, somewhere else in the graph — and offers to link or merge instead of duplicating. Over time the graph stops being a collection of separate trees and becomes one connected web: your tree touches your cousin's tree touches a whole clan's tree.
 
 ### The core loop
 
 1. Someone claims or creates their own profile.
 2. They add known relatives (name, relationship, approximate dates, whatever they know).
-3. Kinweb surfaces likely matches for each added relative already in the graph, and suggests a link.
+3. My Family Tree surfaces likely matches for each added relative already in the graph, and suggests a link.
 4. Each linked relative is invited to claim their own profile, verify the relationship, and add more of their own.
 5. The graph compounds — each new claim can reveal a dozen more probable connections.
 

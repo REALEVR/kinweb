@@ -18,14 +18,14 @@ export function RemovePage() {
     <div className="narrow">
       <h1>Remove a profile about you</h1>
       <p className="sub">
-        If a relative added you, or your child, to Kinweb and you'd rather not be on it, you can have the
+        If a relative added you, or your child, to My Family Tree and you'd rather not be on it, you can have the
         profile hidden straight away. You don't need an account.
       </p>
       {id ? <RemovalForm personId={id} /> : <FindProfile />}
       <section className="panel panel-quiet">
         <h2 className="h2">What happens</h2>
         <ol className="plain-list">
-          <li><strong>Immediately:</strong> the profile is locked. Kinweb stops showing the name, dates, photo and notes to everyone — family included.</li>
+          <li><strong>Immediately:</strong> the profile is locked. My Family Tree stops showing the name, dates, photo and notes to everyone — family included.</li>
           <li><strong>Its place is kept:</strong> an empty “removed” marker stays where you were, so your relatives' trees don't break apart. It says nothing about you.</li>
           <li><strong>If you asked for deletion:</strong> a person reviews the request and erases the personal data, and contacts you at the email you give.</li>
         </ol>
@@ -43,7 +43,7 @@ function FindProfile() {
     e.preventDefault();
     // Accept a full profile link or a bare id.
     const m = link.trim().match(/\/p\/([a-z0-9]+)/i) ?? link.trim().match(/^([a-z0-9]{12,})$/i);
-    if (!m) { setError("Paste the link to the profile — it looks like kinweb…/p/abc123."); return; }
+    if (!m) { setError("Paste the link to the profile — it ends in /p/ followed by a code, like /p/abc123."); return; }
     navigate(`/remove/${m[1]}`);
   }
 
@@ -109,7 +109,7 @@ function RemovalForm({ personId }: { personId: string }) {
       <div className="panel panel-ok" role="status">
         <h2 className="h2">Done — the profile is hidden</h2>
         <p>
-          Kinweb no longer shows anything about this person.
+          My Family Tree no longer shows anything about this person.
           {kind === "ERASE" && " We'll review the deletion request and contact you."}
         </p>
         <p className="meta">Reference: <code>{done}</code>. Keep this if you need to contact us about it.</p>

@@ -96,7 +96,7 @@ export function FamilyWeb({
     if (!svgRef.current) return;
     setExporting(true);
     try {
-      await downloadPng(svgRef.current, sim.box, `${focusName}'s family web`, `kinweb-${slug(focusName)}.png`);
+      await downloadPng(svgRef.current, sim.box, `${focusName}'s family web`, `my-family-tree-${slug(focusName)}.png`);
     } finally {
       setExporting(false);
     }
@@ -220,7 +220,7 @@ async function downloadPng(svg: SVGSVGElement, box: { x: number; y: number; w: n
     clone.appendChild(t);
   };
   addText(title, box.y - header + 34, 20, 700, "var(--ink)");
-  addText("✦ Kinweb · living relatives' details are private", box.y + box.h + 22, 11, 400, "var(--muted)");
+  addText("✦ My Family Tree · living relatives' details are private", box.y + box.h + 22, 11, 400, "var(--muted)");
 
   const markup = resolve(new XMLSerializer().serializeToString(clone));
   const url = URL.createObjectURL(new Blob([markup], { type: "image/svg+xml;charset=utf-8" }));

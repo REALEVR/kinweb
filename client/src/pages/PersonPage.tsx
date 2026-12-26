@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
-  api, firstName, initials, isPrivate, lifespan,
-  type PersonView, type ProfileResponse, type WebEdge,
+  age, api, firstName, initials, isPrivate, lifespan,
+  type PersonRelationship, type PersonView, type ProfileResponse, type WebEdge,
 } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useTitle } from "../lib/useTitle";
@@ -10,6 +10,9 @@ import { directRelation, kinshipLabels, type DirectRelation } from "../lib/famil
 import { PersonCard } from "../components/PersonCard";
 import { FamilyTree } from "../components/FamilyTree";
 import { FamilyWeb } from "../components/FamilyWeb";
+import { EmergencyPanel } from "../components/EmergencyContact";
+import { ProfileFields, type ProfileExtras } from "../components/ProfileFields";
+import { InvitePanel, RelationshipActions, StatusChip } from "../components/Relationships";
 
 const RELATION_LABEL: Record<DirectRelation, string> = {
   PARENT: "Parent",
@@ -31,15 +34,18 @@ export function PersonPage() {
 }
 
 /** A person's profile and the family around them. Also the body of "My family". */
-export function PersonProfile({ personId, intro }: { personId: string; intro?: React.ReactNode }) {
+export function PersonProfile({ personId, intro, refreshKey = 0 }: {
+  personId: string; intro?: React.ReactNode; refreshKey?: number;
+}) {
   const { user } = useAuth();
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [nodes, setNodes] = useState<PersonView[]>([]);
   const [edges, setEdges] = useState<WebEdge[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [panel, setPanel] = useState<"add" | "edit" | null>(null);
+  const [panel, setPanel] = useState<"add" | "edit" | "invite" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const view: View = (["tree", "web", "list"] as const).find((v) => v === params.get("view")) ?? "tree";
 
   const load = useCallback(() => {
@@ -49,12 +55,23 @@ export function PersonProfile({ personId, intro }: { personId: string; intro?: R
       api<{ nodes: PersonView[]; edges: WebEdge[] }>(`/api/people/${personId}/web`)
         .catch(() => ({ nodes: [] as PersonView[], edges: [] as WebEdge[] })),
     ])
-      .then(([p, w]) => { setProfile(p); setNodes(w.nodes); setEdges(w.edges); })
+      .then(([p, w]) => {
+        // A merged duplicate answers with the profile it was merged into: put
+        // that one's address in the bar, so links and reloads use it.
+        if (p.person.id !== personId) {
+          navigate({ pathname: `/p/${p.person.id}`, search: window.location.search }, { replace: true });
+          return;
+        }
+        setProfile(p); setNodes(w.nodes); setEdges(w.edges);
+      })
       .catch((e: Error) => setError(e.message));
-  }, [personId]);
+  }, [personId, navigate]);
 
   // Reload when the signed-in user changes: what they may see changes with it.
   useEffect(() => { setPanel(null); setNotice(null); load(); }, [load, user?.id]);
+  // Something outside this component changed the family (a confirmation from
+  // the pending panel): refresh without closing what's open.
+  useEffect(() => { if (refreshKey) load(); }, [refreshKey, load]);
   useTitle(profile?.person.visibility === "FULL" ? profile.person.displayName : profile ? "Profile" : null);
 
   if (error) {
@@ -75,7 +92,7 @@ export function PersonProfile({ personId, intro }: { personId: string; intro?: R
       <div className="state">
         <h1>This profile has been removed</h1>
         <p className="sub">
-          The person it described asked for it to be hidden, so Kinweb shows nothing about them.
+          The person it described asked for it to be hidden, so My Family Tree shows nothing about them.
           Their place in the family is kept so relatives' trees don't break.
         </p>
         <Link to="/" className="btn">Back to search</Link>
@@ -109,8 +126,8 @@ export function PersonProfile({ personId, intro }: { personId: string; intro?: R
     <>
       {intro}
       <div className="profile-head">
-        <div className="avatar" aria-hidden="true">
-          {person.photoUrl ? <img src={person.photoUrl} alt="" /> : initials(person.displayName)}
+        <div className="avatar">
+          {person.photoUrl ? <img src={person.photoUrl} alt={person.displayName} /> : <span aria-hidden="true">{initials(person.displayName)}</span>}
         </div>
         <div className="profile-id">
           <h1>{person.displayName}</h1>
@@ -126,6 +143,10 @@ export function PersonProfile({ personId, intro }: { personId: string; intro?: R
             <button className="btn-ghost" onClick={() => setPanel(panel === "edit" ? null : "edit")}
               aria-expanded={panel === "edit"}>Edit details</button>
           )}
+          {profile.canInvite && (
+            <button className="btn-ghost" onClick={() => setPanel(panel === "invite" ? null : "invite")}
+              aria-expanded={panel === "invite"}>Invite to claim</button>
+          )}
           {profile.canAddRelative && (
             <button onClick={() => setPanel(panel === "add" ? null : "add")} aria-expanded={panel === "add"}>
               + Add a relative
@@ -134,6 +155,13 @@ export function PersonProfile({ personId, intro }: { personId: string; intro?: R
         </div>
       </div>
 
+      {(age(person) || person.occupation || person.residence) && (
+        <dl className="facts">
+          {age(person) && <div><dt>Age</dt><dd>{age(person)}</dd></div>}
+          {person.occupation && <div><dt>Occupation</dt><dd>{person.occupation}</dd></div>}
+          {person.residence && <div><dt>{person.deathYear ? "Lived in" : "Lives in"}</dt><dd>{person.residence}</dd></div>}
+        </dl>
+      )}
       {person.bio && <p className="bio">{person.bio}</p>}
       {person.deceasedNotes && <p className="bio bio-notes">{person.deceasedNotes}</p>}
 
@@ -143,6 +171,7 @@ export function PersonProfile({ personId, intro }: { personId: string; intro?: R
         <AddRelative anchor={person} onClose={() => setPanel(null)}
           onAdded={(msg) => { setNotice(msg); setPanel(null); load(); }} />
       )}
+      {panel === "invite" && <InvitePanel person={person} onClose={() => setPanel(null)} />}
       {panel === "edit" && (
         <EditDetails person={person} onClose={() => setPanel(null)}
           onSaved={() => { setNotice("Details saved."); setPanel(null); load(); }} />
@@ -152,6 +181,8 @@ export function PersonProfile({ personId, intro }: { personId: string; intro?: R
         <PrivacyControl personId={person.id} tier={profile.privacyTier}
           effective={profile.effectiveTier ?? "FAMILY_ONLY"} hasBirthYear={!!person.birthYear} onChange={load} />
       )}
+
+      <EmergencyPanel key={`${person.id}-${user?.id ?? ""}-${person.birthYear ?? ""}`} person={person} />
 
       <div className="views">
         <ViewTabs view={view} onChange={(v) => setParams(v === "tree" ? {} : { view: v }, { replace: true })} />
@@ -166,7 +197,7 @@ export function PersonProfile({ personId, intro }: { personId: string; intro?: R
         ) : view === "web" ? (
           <FamilyWeb focusId={person.id} focusName={person.displayName} nodes={nodes} edges={edges} />
         ) : (
-          <FamilyList focus={person} nodes={nodes} edges={edges} />
+          <FamilyList focus={person} nodes={nodes} edges={edges} onChanged={load} />
         )}
       </div>
 
@@ -230,23 +261,46 @@ function EmptyFamily({ name, canAdd, onAdd }: { name: string; canAdd: boolean; o
   );
 }
 
-function FamilyList({ focus, nodes, edges }: { focus: PersonView; nodes: PersonView[]; edges: WebEdge[] }) {
+function FamilyList({ focus, nodes, edges, onChanged }: {
+  focus: PersonView; nodes: PersonView[]; edges: WebEdge[]; onChanged: () => void;
+}) {
+  const [rels, setRels] = useState<PersonRelationship[] | null>(null);
+  const loadRels = useCallback(() => {
+    api<{ relationships: PersonRelationship[] }>(`/api/people/${focus.id}/relationships`)
+      .then((d) => setRels(d.relationships))
+      .catch(() => setRels([]));
+  }, [focus.id]);
+  // Refetch when the family changes (edges is a new array after every load).
+  useEffect(loadRels, [loadRels, edges]);
+
   const kin = kinshipLabels(focus.id, edges);
-  const others = nodes.filter((n) => n.id !== focus.id);
   const order: DirectRelation[] = ["PARENT", "SPOUSE", "SIBLING", "CHILD"];
-  const direct = others
-    .map((n) => ({ n, rel: directRelation(focus.id, n.id, edges) }))
-    .filter((x): x is { n: PersonView; rel: DirectRelation } => x.rel !== null)
-    .sort((x, y) => order.indexOf(x.rel) - order.indexOf(y.rel));
-  const directIds = new Set(direct.map((d) => d.n.id));
-  const extended = others.filter((n) => !directIds.has(n.id));
+  const direct = [...(rels ?? [])].sort((x, y) => order.indexOf(x.relation) - order.indexOf(y.relation));
+  const directIds = new Set(direct.map((d) => d.other.id));
+  // Before the statuses arrive, fall back to reading direct relatives off the edges.
+  const fallbackIds = new Set(
+    nodes.filter((n) => n.id !== focus.id && directRelation(focus.id, n.id, edges)).map((n) => n.id)
+  );
+  const extended = nodes.filter((n) => n.id !== focus.id && !directIds.has(n.id) && !(rels === null && fallbackIds.has(n.id)));
 
   return (
     <>
-      <h2 className="h2">Close family <span className="tag">{direct.length}</span></h2>
-      <div className="list list-grid">
-        {direct.map(({ n, rel }) => <PersonCard key={n.id} person={n} relation={RELATION_LABEL[rel]} />)}
-      </div>
+      <h2 className="h2">Close family <span className="tag">{rels ? direct.length : fallbackIds.size}</span></h2>
+      {rels === null ? (
+        <p className="meta">Loading…</p>
+      ) : (
+        <ul className="rel-list">
+          {direct.map((r) => (
+            <li key={r.id} className={r.confirmed ? "rel-item" : "rel-item rel-item-wait"}>
+              <PersonCard person={r.other} relation={RELATION_LABEL[r.relation]} />
+              <div className="rel-status">
+                <StatusChip rel={r} />
+                <RelationshipActions rel={r} compact onChanged={onChanged} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
       {extended.length > 0 && (
         <>
           <h2 className="h2">Wider family <span className="tag">{extended.length}</span></h2>
@@ -292,6 +346,7 @@ function AddRelative({ anchor, onAdded, onClose }: {
   const [birthYear, setBirthYear] = useState("");
   const [deceased, setDeceased] = useState(false);
   const [deathYear, setDeathYear] = useState("");
+  const [extras, setExtras] = useState<ProfileExtras>({ photoUrl: null, occupation: "", residence: "" });
   const [bio, setBio] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -317,13 +372,14 @@ function AddRelative({ anchor, onAdded, onClose }: {
             birthYear: birthYear ? Number(birthYear) : null,
             deathYear: deceased && deathYear ? Number(deathYear) : null,
             bio: bio.trim() || null,
+            ...extras,
           }),
         }
       );
       onAdded(
         `${d.person.displayName} added as ${name}'s ${RELATION_LABEL[relation].toLowerCase()}.` +
           (d.mergeSuggestions > 0
-            ? " Someone with the same name is already on Kinweb, so we've flagged a possible duplicate for review."
+            ? " They may already be on My Family Tree — compare them under “Possible duplicates” on My family."
             : "")
       );
     } catch (err) {
@@ -363,8 +419,9 @@ function AddRelative({ anchor, onAdded, onClose }: {
           </label>
           {deceased && <YearInput label="Year of death" value={deathYear} onChange={setDeathYear} />}
         </div>
+        <ProfileFields value={extras} onChange={setExtras} lived={deceased} />
         <label>
-          Notes <span className="hint">(optional — where they lived, what they did)</span>
+          Notes <span className="hint">(optional)</span>
           <textarea rows={2} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={2000} />
         </label>
         {error && <p className="err" role="alert">{error}</p>}
@@ -386,6 +443,9 @@ function EditDetails({ person, onSaved, onClose }: { person: PersonView; onSaved
   const [displayName, setDisplayName] = useState(person.displayName);
   const [birthYear, setBirthYear] = useState(person.birthYear ? String(person.birthYear) : "");
   const [deathYear, setDeathYear] = useState(person.deathYear ? String(person.deathYear) : "");
+  const [extras, setExtras] = useState<ProfileExtras>({
+    photoUrl: person.photoUrl ?? null, occupation: person.occupation ?? "", residence: person.residence ?? "",
+  });
   const [bio, setBio] = useState(person.bio ?? "");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -402,6 +462,10 @@ function EditDetails({ person, onSaved, onClose }: { person: PersonView; onSaved
           birthYear: birthYear ? Number(birthYear) : null,
           deathYear: deathYear ? Number(deathYear) : null,
           bio: bio.trim() || null,
+          occupation: extras.occupation,
+          residence: extras.residence,
+          // Only when changed: a photo hidden from this editor mustn't be wiped.
+          ...(extras.photoUrl !== (person.photoUrl ?? null) ? { photoUrl: extras.photoUrl } : {}),
         }),
       });
       onSaved();
@@ -426,6 +490,7 @@ function EditDetails({ person, onSaved, onClose }: { person: PersonView; onSaved
           <YearInput label="Birth year" value={birthYear} onChange={setBirthYear} />
           <YearInput label="Year of death" hint="(leave empty if living)" value={deathYear} onChange={setDeathYear} />
         </div>
+        <ProfileFields value={extras} onChange={setExtras} lived={!!deathYear} />
         <label>
           About
           <textarea rows={3} value={bio} onChange={(e) => setBio(e.target.value)} maxLength={2000} />
@@ -467,7 +532,7 @@ function PrivacyControl({ personId, tier, effective, hasBirthYear, onChange }: {
   // whenever the claimant had asked for it, even when the privacy gate was
   // still holding the profile at family-only.
   let explain: string;
-  if (isPublic) explain = "Anyone can find your profile in search and see your details.";
+  if (isPublic) explain = "Anyone can find your profile in search and see your photo, age, occupation and where you live. Never your emergency contact.";
   else if (requestedPublic && !hasBirthYear) explain = "You chose public, but your profile stays family-only until you add your birth year — we can't show a profile publicly without knowing its owner is an adult.";
   else if (requestedPublic) explain = "You chose public, but your profile stays family-only: profiles of under-18s are never public.";
   else explain = "Only relatives connected to you can see your details. Everyone else sees nothing.";

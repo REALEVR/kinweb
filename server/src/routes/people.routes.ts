@@ -5,17 +5,36 @@ import { buildViewer } from "../lib/graph";
 import { requireAuth } from "../middleware/auth.middleware";
 import {
   effectiveTier,
+  isKnownMinor,
   isSearchable,
   mayAddRelativeTo,
   mayEditDetails,
+  mayInviteToClaim,
   projectPerson,
 } from "../lib/visibility";
+import { isStoredPhoto } from "../lib/profileFields";
+import { recompute } from "../lib/relationships";
+import { resolvePersonId, suggestDuplicates, visibleSuggestionCount } from "../lib/merge";
 
 export const peopleRouter = Router();
+
+// A profile merged into another lives on as a redirect: every route here acts
+// on the profile it was merged into. GET /:id returns the survivor, so the
+// client sees a different id and can correct its address bar.
+peopleRouter.param("id", async (req, _res, next, id: string) => {
+  try {
+    req.params.id = await resolvePersonId(id);
+    next();
+  } catch (err) { next(err); }
+});
 
 const RELATIONSHIP_TYPES = ["PARENT", "SPOUSE", "SIBLING"] as const;
 
 const year = z.number().int().min(1000).max(2200);
+
+/** Optional one-line text; blank means none. */
+const shortText = z.string().trim().max(80).transform((v) => v || null).nullable().optional();
+const photo = z.string().refine(isStoredPhoto, "Choose a JPEG, PNG or WebP picture.");
 
 const personFields = z.object({
   displayName: z.string().trim().min(1, "Enter a name.").max(120),
@@ -24,6 +43,9 @@ const personFields = z.object({
   deathYear: year.nullable().optional(),
   deathYearIsExact: z.boolean().optional(),
   bio: z.string().max(2000).nullable().optional(),
+  occupation: shortText,
+  residence: shortText,
+  photoUrl: photo.nullable().optional(),
   deceasedNotes: z.string().max(2000).nullable().optional(),
 });
 
@@ -67,7 +89,7 @@ peopleRouter.get("/search", async (req, res, next) => {
 
     const viewer = await buildViewer(req.userId ?? null);
     const candidates = await prisma.person.findMany({
-      where: { displayName: { contains: q, mode: "insensitive" }, lockedAt: null },
+      where: { displayName: { contains: q, mode: "insensitive" }, lockedAt: null, mergedIntoId: null },
       take: 100,
     });
 
@@ -103,6 +125,7 @@ peopleRouter.get("/:id", async (req, res, next) => {
       // What the client may offer. The routes re-check; these only shape the UI.
       canAddRelative: mayAddRelativeTo(person, viewer),
       canEdit: mayEditDetails(person, viewer),
+      canInvite: mayInviteToClaim(person, viewer),
       // Only the claimant learns the stored tier — it is theirs to change — and
       // the effective one, which can be narrower (see effectiveTier).
       ...(isMine
@@ -159,7 +182,7 @@ peopleRouter.get("/:id/web", async (req, res, next) => {
     ]);
     res.json({
       nodes: people.map((p) => projectPerson(p, viewer)),
-      edges: rels.map((r) => ({ a: r.personAId, b: r.personBId, type: r.type, confirmed: r.confirmed })),
+      edges: rels.map((r) => ({ id: r.id, a: r.personAId, b: r.personBId, type: r.type, confirmed: r.confirmed })),
     });
   } catch (err) { next(err); }
 });
@@ -193,10 +216,21 @@ peopleRouter.post("/", requireAuth, async (req, res, next) => {
       },
     });
 
+    // Someone may already have added you, as a relative. Those suggestions
+    // reach you (you speak for your own profile) and the relatives who added
+    // the other one.
+    await suggestDuplicates(person.id);
+
     const viewer = await buildViewer(req.userId!);
-    res.status(201).json({ person: projectPerson(person, viewer) });
+    res.status(201).json({ person: projectPerson(person, viewer), mergeSuggestions: await visibleSuggestionCount(req.userId!, person.id) });
   } catch (err) { next(err); }
 });
+
+/** A known minor's photo needs a guardian; say so rather than hide it silently. */
+function photoError(v: { photoUrl?: string | null; birthYear?: number | null; deathYear?: number | null }, guardianUserId: string | null): string | null {
+  const minor = isKnownMinor({ birthYear: v.birthYear ?? null, deathYear: v.deathYear ?? null });
+  return v.photoUrl && minor && !guardianUserId ? "Photos of under-18s can't be added yet: they need a parent or guardian's account attached." : null;
+}
 
 /** Correct a profile's details. Claimant, or the adder of an unclaimed profile. */
 peopleRouter.patch("/:id", requireAuth, async (req, res, next) => {
@@ -220,14 +254,21 @@ peopleRouter.patch("/:id", requireAuth, async (req, res, next) => {
     const bad = dateError(merged);
     if (bad) return res.status(400).json({ error: bad.message });
 
+    const noPhoto = photoError({ ...merged, photoUrl: fields.photoUrl }, person.guardianUserId);
+    if (noPhoto) return res.status(400).json({ error: noPhoto });
+
     const updated = await prisma.person.update({ where: { id: person.id }, data: fields });
+    // A corrected name or year can reveal (or rule out) a duplicate.
+    if (fields.displayName !== undefined || fields.birthYear !== undefined || fields.deathYear !== undefined) {
+      await suggestDuplicates(updated.id);
+    }
     res.json({ person: projectPerson(updated, viewer) });
   } catch (err) { next(err); }
 });
 
 /**
- * Add a relative and link them. Returns merge suggestions rather than merging —
- * a wrong merge is worse than a missed one, so this never auto-applies.
+ * Add a relative and link them. Possible duplicates become suggestions, never
+ * merges: a wrong merge is worse than a missed one.
  */
 peopleRouter.post("/:id/relatives", requireAuth, async (req, res, next) => {
   try {
@@ -236,6 +277,8 @@ peopleRouter.post("/:id/relatives", requireAuth, async (req, res, next) => {
       .superRefine(checkDates)
       .parse(req.body);
     const { type, direction, ...fields } = body;
+    const noPhoto = photoError(fields, null);
+    if (noPhoto) return res.status(400).json({ error: noPhoto });
 
     const anchor = await prisma.person.findUnique({ where: { id: req.params.id } });
     if (!anchor) return res.status(404).json({ error: "No such profile." });
@@ -257,34 +300,30 @@ peopleRouter.post("/:id/relatives", requireAuth, async (req, res, next) => {
     const [personAId, personBId] =
       direction === "FROM" ? [anchor.id, relative.id] : [relative.id, anchor.id];
 
-    await prisma.relationship.create({
+    const rel = await prisma.relationship.create({
       data: { personAId, personBId, type, addedByUserId: req.userId! },
     });
-
-    // Likely duplicates already in the graph, surfaced for a human to judge.
-    const possibleDuplicates = await prisma.person.findMany({
-      where: {
-        displayName: { equals: relative.displayName, mode: "insensitive" },
-        id: { not: relative.id },
-        lockedAt: null,
-      },
-      take: 5,
-    });
-
-    for (const dup of possibleDuplicates) {
-      const [a, b] = [relative.id, dup.id].sort();
-      await prisma.mergeSuggestion.upsert({
-        where: { personAId_personBId: { personAId: a, personBId: b } },
-        update: {},
-        create: { personAId: a, personBId: b, matchScore: 0.5 },
-      });
+    // Adding a relative is saying the relationship is true, so it counts as
+    // the adder's confirmation — if they are a voter on it (their own profile,
+    // or a close relative's). It still needs others before it's confirmed.
+    await prisma.relationshipConfirmation.create({ data: { relationshipId: rel.id, userId: req.userId! } });
+    const status = (await recompute([rel])).get(rel.id)!;
+    if (!status.voters.includes(req.userId!)) {
+      await prisma.relationshipConfirmation.deleteMany({ where: { relationshipId: rel.id, userId: req.userId! } });
     }
+
+    // Likely duplicates already in the graph, surfaced for people to judge
+    // (lib/merge.ts). Scored after the relationship exists, so shared
+    // relatives count as evidence.
+    await suggestDuplicates(relative.id);
 
     // Rebuilt: the new relative is now inside the viewer's radius.
     const after = await buildViewer(req.userId!);
     res.status(201).json({
       person: projectPerson(relative, after),
-      mergeSuggestions: possibleDuplicates.length,
+      // Only the suggestions this user may see: the raw count would reveal
+      // that a matching profile exists somewhere they can't look.
+      mergeSuggestions: await visibleSuggestionCount(req.userId!, relative.id),
     });
   } catch (err) { next(err); }
 });

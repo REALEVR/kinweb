@@ -3,6 +3,6 @@ import { useEffect } from "react";
 /** Sets the tab title. Every page gets one, so history and tabs are legible. */
 export function useTitle(title: string | null | undefined) {
   useEffect(() => {
-    document.title = title ? `${title} · Kinweb` : "Kinweb — your family web";
+    document.title = title ? `${title} · My Family Tree` : "My Family Tree";
   }, [title]);
 }

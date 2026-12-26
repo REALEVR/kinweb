@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { isPrivate, lifespan, type PersonView } from "../lib/api";
+import { age, isPrivate, lifespan, type PersonView } from "../lib/api";
 
 export function PersonCard({ person, relation }: { person: PersonView; relation?: string }) {
   if (person.visibility === "LOCKED") {
@@ -15,6 +15,7 @@ export function PersonCard({ person, relation }: { person: PersonView; relation?
   const years = lifespan(person);
   return (
     <Link className={`card${person.visibility === "LIMITED" ? " card-limited" : ""}`} to={`/p/${person.id}`}>
+      {person.photoUrl && <img className="card-photo" src={person.photoUrl} alt="" />}
       {relation && <div className="card-rel">{relation}</div>}
       <div className="name">
         {person.displayName}
@@ -25,7 +26,7 @@ export function PersonCard({ person, relation }: { person: PersonView; relation?
           ? isPrivate(person)
             ? "Living — details visible to their family only."
             : "Details visible to family only."
-          : years ?? "No dates recorded."}
+          : [age(person) ?? years, person.occupation, person.residence].filter(Boolean).join(" · ") || "No details recorded."}
       </div>
     </Link>
   );

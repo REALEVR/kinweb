@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import { DemoBanner } from "./DemoBanner";
 
 export function Layout() {
   const { user, ready, signOut } = useAuth();
@@ -20,14 +21,16 @@ export function Layout() {
   return (
     <>
       <a href="#main" className="skip">Skip to content</a>
+      {import.meta.env.VITE_DEMO && <DemoBanner />}
       <header className="topbar">
         <div className="topbar-inner">
           <Link to="/" className="brand">
-            <span className="brand-mark" aria-hidden="true">✦</span> Kinweb
+            <span className="brand-mark" aria-hidden="true">✦</span> My Family Tree
           </Link>
           <nav className="nav" aria-label="Main">
             <NavLink to="/" end>Search</NavLink>
             {user && <NavLink to="/me">My family</NavLink>}
+            {user?.isModerator && <NavLink to="/moderation">Moderation</NavLink>}
             {ready && (user ? (
               <button
                 className="btn-ghost"
@@ -47,7 +50,7 @@ export function Layout() {
       </main>
       <footer className="footer">
         <div className="footer-inner">
-          <span><span className="brand-mark" aria-hidden="true">✦</span> Kinweb</span>
+          <span><span className="brand-mark" aria-hidden="true">✦</span> My Family Tree</span>
           <nav aria-label="Footer">
             <Link to="/#privacy">How privacy works</Link>
             <Link to="/remove">Remove a profile about you</Link>

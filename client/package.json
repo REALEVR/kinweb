@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:demo": "tsc -b && VITE_DEMO=1 vite build",
+    "demo:snapshot": "node scripts/demo-snapshot.mjs",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
     "test": "tsx --test $(find src -name '*.test.ts')"
