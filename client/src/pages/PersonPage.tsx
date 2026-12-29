@@ -11,6 +11,7 @@ import { PersonCard } from "../components/PersonCard";
 import { FamilyTree } from "../components/FamilyTree";
 import { FamilyWeb } from "../components/FamilyWeb";
 import { EmergencyPanel } from "../components/EmergencyContact";
+import { ExtendedTreePanel, ExtendedVisibility, useTreePass } from "../components/ExtendedTree";
 import { ProfileFields, type ProfileExtras } from "../components/ProfileFields";
 import { InvitePanel, RelationshipActions, StatusChip } from "../components/Relationships";
 
@@ -47,12 +48,18 @@ export function PersonProfile({ personId, intro, refreshKey = 0 }: {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const view: View = (["tree", "web", "list"] as const).find((v) => v === params.get("view")) ?? "tree";
+  const extended = params.get("family") === "extended";
+  const setParam = (key: string, value: string | null) => setParams((prev) => {
+    const next = new URLSearchParams(prev);
+    if (value) next.set(key, value); else next.delete(key);
+    return next;
+  }, { replace: true });
 
   const load = useCallback(() => {
     setError(null);
     Promise.all([
       api<ProfileResponse>(`/api/people/${personId}`),
-      api<{ nodes: PersonView[]; edges: WebEdge[] }>(`/api/people/${personId}/web`)
+      api<{ nodes: PersonView[]; edges: WebEdge[] }>(`/api/people/${personId}/web${extended ? "?extended=1" : ""}`)
         .catch(() => ({ nodes: [] as PersonView[], edges: [] as WebEdge[] })),
     ])
       .then(([p, w]) => {
@@ -65,13 +72,14 @@ export function PersonProfile({ personId, intro, refreshKey = 0 }: {
         setProfile(p); setNodes(w.nodes); setEdges(w.edges);
       })
       .catch((e: Error) => setError(e.message));
-  }, [personId, navigate]);
+  }, [personId, navigate, extended]);
 
   // Reload when the signed-in user changes: what they may see changes with it.
   useEffect(() => { setPanel(null); setNotice(null); load(); }, [load, user?.id]);
   // Something outside this component changed the family (a confirmation from
   // the pending panel): refresh without closing what's open.
   useEffect(() => { if (refreshKey) load(); }, [refreshKey, load]);
+  const pass = useTreePass(!!profile?.mine, `${user?.id}-${refreshKey}-${nodes.length}`);
   useTitle(profile?.person.visibility === "FULL" ? profile.person.displayName : profile ? "Profile" : null);
 
   if (error) {
@@ -106,11 +114,14 @@ export function PersonProfile({ personId, intro, refreshKey = 0 }: {
         <div className="avatar avatar-muted" aria-hidden="true">{isPrivate(person) ? "?" : initials(person.displayName)}</div>
         <h1>{person.displayName}</h1>
         <p className="sub">
-          This profile is visible to the person's family only. {user
-            ? "You aren't connected to them closely enough to see it."
-            : "If you're related, sign in to see it."}
+          {profile.inExtendedTree
+            ? "They're part of your extended family, beyond your close relatives. The extended tree shows their profile."
+            : <>This profile is visible to the person's close family only. {user
+              ? "You aren't connected to them closely enough to see it."
+              : "If you're related, sign in to see it."}</>}
         </p>
         <div className="row-actions">
+          {profile.inExtendedTree && <Link to="/me" className="btn">About the extended tree</Link>}
           {!user && <Link to="/signin" className="btn">Sign in</Link>}
           <Link to="/" className="btn-ghost">Back to search</Link>
         </div>
@@ -182,10 +193,18 @@ export function PersonProfile({ personId, intro, refreshKey = 0 }: {
           effective={profile.effectiveTier ?? "FAMILY_ONLY"} hasBirthYear={!!person.birthYear} onChange={load} />
       )}
 
+      {mine && profile.extendedVisible !== undefined && person.birthYear && (
+        <ExtendedVisibility personId={person.id} visible={profile.extendedVisible} onChange={load} />
+      )}
+
       <EmergencyPanel key={`${person.id}-${user?.id ?? ""}-${person.birthYear ?? ""}`} person={person} />
 
+      {mine && pass && (
+        <ExtendedTreePanel pass={pass} on={extended} onToggle={(v) => setParam("family", v ? "extended" : null)} />
+      )}
+
       <div className="views">
-        <ViewTabs view={view} onChange={(v) => setParams(v === "tree" ? {} : { view: v }, { replace: true })} />
+        <ViewTabs view={view} onChange={(v) => setParam("view", v === "tree" ? null : v)} />
         <span className="views-count">{nodes.length} {nodes.length === 1 ? "person" : "people"} in view</span>
       </div>
 
@@ -535,7 +554,7 @@ function PrivacyControl({ personId, tier, effective, hasBirthYear, onChange }: {
   if (isPublic) explain = "Anyone can find your profile in search and see your photo, age, occupation and where you live. Never your emergency contact.";
   else if (requestedPublic && !hasBirthYear) explain = "You chose public, but your profile stays family-only until you add your birth year — we can't show a profile publicly without knowing its owner is an adult.";
   else if (requestedPublic) explain = "You chose public, but your profile stays family-only: profiles of under-18s are never public.";
-  else explain = "Only relatives connected to you can see your details. Everyone else sees nothing.";
+  else explain = "Only your close family, up to first cousins, can see your details.";
 
   return (
     <div className={`privacy${requestedPublic && !isPublic ? " privacy-warn" : ""}`}>

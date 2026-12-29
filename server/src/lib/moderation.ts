@@ -11,7 +11,7 @@
  */
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { buildViewer } from "./graph";
+import { wholeFamily } from "./graph";
 import { recomputeAround } from "./relationships";
 import { isUndoable, planUndo } from "./mergePlan";
 import { ERASED_NAME, afterRejecting, erasedPersonData, scrubResolution, signalText } from "./moderationRules";
@@ -31,8 +31,8 @@ export async function isModerator(userId: string | undefined): Promise<boolean> 
 
 /** A moderator may not decide about a profile in their own family web. */
 async function assertNotOwnFamily(moderatorId: string, personIds: string[]) {
-  const viewer = await buildViewer(moderatorId);
-  if (personIds.some((id) => viewer.relatedPersonIds.has(id))) {
+  const family = await wholeFamily(moderatorId);
+  if (personIds.some((id) => family.has(id))) {
     throw new ModerationError("This profile is in your own family, so another moderator needs to decide.", 403);
   }
 }
@@ -48,7 +48,7 @@ const brief = (p: { id: string; displayName: string; birthYear: number | null; d
 /* ─── Removal requests ─────────────────────────────────────────────────────── */
 
 export async function removalQueue(moderatorId: string, status: string) {
-  const viewer = await buildViewer(moderatorId);
+  const family = await wholeFamily(moderatorId);
   const rows = await prisma.erasureRequest.findMany({
     where: { status },
     orderBy: { createdAt: status === "PENDING" ? "asc" : "desc" },
@@ -94,7 +94,7 @@ export async function removalQueue(moderatorId: string, status: string) {
       previousTier: r.previousTier,
       otherRequests: (count.get(p.id) ?? 1) - 1,
       signals: signalText(signals),
-      ownFamily: viewer.relatedPersonIds.has(p.id),
+      ownFamily: family.has(p.id),
     };
   });
 }
@@ -133,9 +133,9 @@ export async function honourRemoval(requestId: string, moderatorId: string, note
       await tx.person.updateMany({ where: { id: { in: ids } }, data: { ...erasedPersonData(), lockedAt: now } });
       await tx.claimRequest.updateMany({ where: { personId: { in: ids } }, data: { evidence: "[erased]" } });
       // Their emergency contact goes too, and what relatives wrote about them
-      // when paying to see it. The payments themselves stay on record.
+      // when opening it.
       if (owners.length) await tx.emergencyContact.deleteMany({ where: { userId: { in: owners } } });
-      await tx.emergencyUnlock.updateMany({ where: { personId: { in: ids } }, data: { reason: "[erased]" } });
+      await tx.emergencyLook.updateMany({ where: { personId: { in: ids } }, data: { reason: "[erased]" } });
       const merges = await tx.mergeSuggestion.findMany({
         where: { OR: [{ personAId: { in: ids } }, { personBId: { in: ids } }] },
         select: { id: true, status: true, resolution: true },
@@ -226,7 +226,7 @@ function undoBlock(s: { status: string; resolution: unknown }, survivor: { locke
 }
 
 export async function recentMerges(moderatorId: string, q: string) {
-  const viewer = await buildViewer(moderatorId);
+  const family = await wholeFamily(moderatorId);
   const rows = await prisma.mergeSuggestion.findMany({
     where: {
       status: { in: ["ACCEPTED", "REVERSED"] },
@@ -255,7 +255,7 @@ export async function recentMerges(moderatorId: string, q: string) {
       survivor: brief(survivor),
       merged: brief(merged),
       undoBlocked: s.status === "REVERSED" ? null : undoBlock(s, survivor, merged, survivor.id),
-      ownFamily: viewer.relatedPersonIds.has(survivor.id) || viewer.relatedPersonIds.has(merged.id),
+      ownFamily: family.has(survivor.id) || family.has(merged.id),
     };
   });
 }

@@ -15,6 +15,7 @@ import { relationshipsRouter } from "./routes/relationships.routes";
 import { claimsRouter } from "./routes/claims.routes";
 import { mergesRouter } from "./routes/merges.routes";
 import { emergencyRouter } from "./routes/emergency.routes";
+import { treePassRouter } from "./routes/treePass.routes";
 import { moderationRouter } from "./routes/moderation.routes";
 
 export function createApp() {
@@ -69,6 +70,7 @@ export function createApp() {
   app.use("/api", claimsRouter);
   app.use("/api/merges", mergesRouter);
   app.use("/api", emergencyRouter);
+  app.use("/api", treePassRouter);
   app.use("/api/moderation", moderationRouter);
   app.use("/api", (_req, res) => res.status(404).json({ error: "Not found." }));
 

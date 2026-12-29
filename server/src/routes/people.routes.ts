@@ -1,15 +1,17 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { buildViewer } from "../lib/graph";
+import { EXTENDED_LINKS, buildViewer, reach, wholeFamily } from "../lib/graph";
 import { requireAuth } from "../middleware/auth.middleware";
 import {
   effectiveTier,
+  isKnownAdult,
   isKnownMinor,
   isSearchable,
   mayAddRelativeTo,
   mayEditDetails,
   mayInviteToClaim,
+  mayShowInExtendedTree,
   projectPerson,
 } from "../lib/visibility";
 import { isStoredPhoto } from "../lib/profileFields";
@@ -120,8 +122,12 @@ peopleRouter.get("/:id", async (req, res, next) => {
     if (!person) return res.status(404).json({ error: "No such profile." });
     const viewer = await buildViewer(req.userId ?? null);
     const isMine = !!req.userId && person.claimedByUserId === req.userId && !person.lockedAt;
+    const view = projectPerson(person, viewer);
     res.json({
-      person: projectPerson(person, viewer),
+      person: view,
+      // A distant relative of theirs whom a tree pass would show.
+      inExtendedTree: view.visibility === "LIMITED" && !!req.userId && mayShowInExtendedTree(person) &&
+        (await wholeFamily(req.userId)).has(person.id),
       // What the client may offer. The routes re-check; these only shape the UI.
       canAddRelative: mayAddRelativeTo(person, viewer),
       canEdit: mayEditDetails(person, viewer),
@@ -129,7 +135,7 @@ peopleRouter.get("/:id", async (req, res, next) => {
       // Only the claimant learns the stored tier — it is theirs to change — and
       // the effective one, which can be narrower (see effectiveTier).
       ...(isMine
-        ? { mine: true, privacyTier: person.privacyTier, effectiveTier: effectiveTier(person) }
+        ? { mine: true, privacyTier: person.privacyTier, effectiveTier: effectiveTier(person), extendedVisible: person.extendedVisible }
         : { mine: false }),
     });
   } catch (err) { next(err); }
@@ -153,23 +159,11 @@ peopleRouter.get("/:id/web", async (req, res, next) => {
     // limited root returns itself and nothing else.
     if (rootView.visibility !== "FULL") return res.json({ nodes: [rootView], edges: [] });
 
-    const depth = Math.min(Math.max(Number(req.query.depth) || 2, 1), 3);
-    const seen = new Set([root.id]);
-    let frontier = [root.id];
-
-    for (let d = 0; d < depth && frontier.length; d++) {
-      const rels = await prisma.relationship.findMany({
-        where: { OR: [{ personAId: { in: frontier } }, { personBId: { in: frontier } }] },
-        select: { personAId: true, personBId: true },
-      });
-      const next: string[] = [];
-      for (const r of rels) {
-        for (const id of [r.personAId, r.personBId]) {
-          if (!seen.has(id)) { seen.add(id); next.push(id); }
-        }
-      }
-      frontier = next;
-    }
+    // The whole extended tree in one picture comes with a tree pass, and only
+    // around someone in it.
+    const extended = req.query.extended === "1" && !!viewer.extendedPersonIds?.has(root.id);
+    const depth = extended ? EXTENDED_LINKS : Math.min(Math.max(Number(req.query.depth) || 2, 1), 3);
+    const { ids: seen } = await reach([root.id], depth, extended ? 300 : undefined);
 
     // Every edge among the people returned — not just the edges walked. Two
     // people on the outer ring (a grandparent couple, a niece and her mother)
@@ -356,5 +350,23 @@ peopleRouter.patch("/:id/privacy", requireAuth, async (req, res, next) => {
       privacyTier: updated.privacyTier,
       effectiveTier: effectiveTier(updated),
     });
+  } catch (err) { next(err); }
+});
+
+/** Agreeing, or no longer agreeing, to be seen in relatives' extended trees. */
+peopleRouter.patch("/:id/extended", requireAuth, async (req, res, next) => {
+  try {
+    const { visible } = z.object({ visible: z.boolean() }).parse(req.body);
+    const person = await prisma.person.findUnique({ where: { id: String(req.params.id) } });
+    if (!person) return res.status(404).json({ error: "No such profile." });
+    if (person.claimedByUserId !== req.userId) {
+      return res.status(403).json({ error: "Only the person who claimed this profile can choose this." });
+    }
+    if (person.lockedAt) return res.status(409).json({ error: "This profile is locked and cannot be reopened here." });
+    if (visible && !isKnownAdult(person)) {
+      return res.status(400).json({ error: "Add your birth year first. Only adults can be shown to extended family." });
+    }
+    await prisma.person.update({ where: { id: person.id }, data: { extendedVisible: visible } });
+    res.json({ extendedVisible: visible });
   } catch (err) { next(err); }
 });

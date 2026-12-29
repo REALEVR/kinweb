@@ -8,6 +8,10 @@ import { suggestDuplicates } from "../src/lib/merge";
  * a minor, a deceased great-grandparent with no known birth year, and a locked
  * node — so the privacy rules are visible in the running app, not just in tests.
  *
+ * A second branch shows the extended tree: Miriam, the granddaughter of
+ * Amina's great-aunt, added the great-grandparents and agreed to be seen by
+ * distant relatives. Her father and brother haven't, so they stay private.
+ *
  * Two accounts, Amina and her brother David, have claimed their profiles and
  * confirmed relationships, so every confirmation state is on show: confirmed,
  * waiting on one person, and needing more relatives. Sarah (their mother) is
@@ -172,7 +176,31 @@ async function main() {
   // David vouches for his own household and parents, but hasn't yet reviewed
   // the grandparents — so those wait on him in his "Needs your confirmation".
   await confirm(davidUser.id, [motherAmina, fatherAmina, motherDavid, fatherDavid, davidGrace, ruthGrace, davidRuth, parents, siblings, estherAgainSarah]);
-  // David agreed that relatives may pay to see this in an emergency. The number
+
+  // The other branch, added by Miriam and so not Amina's or David's to see free.
+  const miriamUser = await prisma.user.upsert({
+    where: { email: "miriam@example.com" }, update: {},
+    create: { email: "miriam@example.com", passwordHash, displayName: "Miriam" },
+  });
+  const byMiriam = { addedByUserId: miriamUser.id };
+  const yokana = await mk({ ...byMiriam, displayName: "Yokana Kato", birthYear: 1898, deathYear: 1969, occupation: "Boat builder", residence: "Mukono, Uganda",
+    bio: "Built fishing boats on Lake Victoria.", photoUrl: portrait({ bg: "#c9bda0", skin: "#553322", hair: "#d8d3ca", top: "#4a3a22", style: "bald" }) });
+  const anna = await mk({ ...byMiriam, displayName: "Anna Nalubega", birthYear: 1904, deathYear: 1981, occupation: "Basket weaver", residence: "Mukono, Uganda",
+    photoUrl: portrait({ bg: "#d6c3b0", skin: "#6b4029", hair: "#7c5a1e", top: "#5b4a2a", style: "wrap" }) });
+  const lidia = await mk({ ...byMiriam, displayName: "Lidia Kato", birthYear: 1935, deathYear: 2010, occupation: "Midwife", residence: "Entebbe, Uganda",
+    photoUrl: portrait({ bg: "#c4cfd6", skin: "#6b4029", hair: "#2c5f73", top: "#1d4252", style: "wrap" }) });
+  const peter = await mk({ ...byMiriam, displayName: "Peter Ssali", birthYear: 1960, occupation: "Driver", residence: "Entebbe, Uganda" });
+  const miriam = await mk({ ...byMiriam, displayName: "Miriam Ssali", birthYear: 1990, occupation: "Architect", residence: "Nairobi, Kenya",
+    claimedByUserId: miriamUser.id, claimedAt: new Date(), extendedVisible: true,
+    photoUrl: portrait({ bg: "#e3c7a8", skin: "#7d4c31", hair: "#1d1410", top: "#8a5a12", style: "long" }) });
+  const isaac = await mk({ ...byMiriam, displayName: "Isaac Ssali", birthYear: 1994, residence: "Entebbe, Uganda" });
+  const wider = await Promise.all(([
+    [yokana.id, grandfather.id, "PARENT"], [anna.id, grandfather.id, "PARENT"], [yokana.id, lidia.id, "PARENT"], [anna.id, lidia.id, "PARENT"],
+    [yokana.id, anna.id, "SPOUSE"], [lidia.id, peter.id, "PARENT"], [peter.id, miriam.id, "PARENT"], [peter.id, isaac.id, "PARENT"],
+  ] as const).map(([personAId, personBId, type]) => prisma.relationship.create({ data: { personAId, personBId, type, ...byMiriam } })));
+  await confirm(miriamUser.id, wider);
+
+  // David agreed that close relatives may open this in an emergency. The number
   // and address are invented (example.com can't receive mail).
   await prisma.emergencyContact.create({
     data: {
@@ -206,15 +234,15 @@ async function main() {
   });
 
   // Let the real rule decide what's confirmed, rather than asserting it.
-  const statuses = await recompute(all);
+  const statuses = await recompute([...all, ...wider]);
   const confirmedCount = [...statuses.values()].filter((s) => s.confirmed).length;
   const duplicates = await suggestDuplicates(estherAgain.id);
 
   console.log("Seed complete:");
   console.log({
-    signIn: ["amina@example.com / password123", "david@example.com / password123", "moderator@example.com / password123 (moderation console)"],
-    relationships: `${confirmedCount} of ${all.length} confirmed`,
-    people: 11,
+    signIn: ["amina@example.com / password123", "david@example.com / password123", "miriam@example.com / password123 (extended family)", "moderator@example.com / password123 (moderation console)"],
+    relationships: `${confirmedCount} of ${all.length + wider.length} confirmed`,
+    people: 17,
     mergeSuggestions: duplicates,
     demonstrates: [
       "PUBLIC (claimed adult, opted in)",
@@ -222,6 +250,7 @@ async function main() {
       "minor — never public/searchable, photo withheld",
       "deceased with unknown birth year — public is allowed",
       "LOCKED — erasure honoured, edges intact",
+      "extended family, seen with a tree pass (npm run passes -w server -- grant amina@example.com)",
       "a duplicate profile (Esther, entered twice) waiting for review",
       "two removal requests waiting for a moderator",
     ],

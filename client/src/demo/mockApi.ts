@@ -21,8 +21,11 @@ export const DEMO_ACCOUNTS = [
 export const DEMO_NOTE =
   "This is a demo with invented families, so changes aren't saved. In the real app this would work.";
 
+interface Found { id: string; displayName: string }
 const responses = snapshot.responses as unknown as Record<AccountKey, Record<string, Recorded> & {
-  __searchable: { id: string; displayName: string }[];
+  __searchable: Found[];
+  /** The answers that differ once this account has the extended tree. */
+  __pass?: Record<string, Recorded> & { __searchable: Found[] };
 }>;
 const accounts = snapshot.accounts as Record<string, { email: string; user: unknown }>;
 
@@ -31,7 +34,8 @@ const INVENTED_CONTACT = {
   phone: "+256700000000", email: "david.emergency@example.com",
   note: "If I don't answer, ask for Ruth. Allergic to penicillin.",
 };
-const unlocked = new Map<string, string>();
+const opened = new Map<string, string>();
+const passes = new Map<string, string>();
 
 export function demoTokenFor(key: string) { return `demo:${key}`; }
 
@@ -54,34 +58,36 @@ export async function demoFetch(path: string, init: RequestInit, token: string |
     return { status: 403, body: { error: "Signing up is off in this demo. Try one of the sample accounts in the banner above." } };
   }
 
-  // Paying for an emergency contact works here, without any money, so the
-  // whole path can be seen. It's forgotten when the page is reloaded.
-  const emergency = url.pathname.match(/^\/api\/people\/([^/]+)\/emergency(\/unlock)?$/);
+  // Two things work here so that they can be seen whole: opening an emergency
+  // contact, and paying for the extended tree, without any money. Both are
+  // forgotten when the page is reloaded.
+  const emergency = url.pathname.match(/^\/api\/people\/([^/]+)\/emergency(\/open)?$/);
   if (emergency) {
-    const [, id, unlock] = emergency;
-    const recorded = r[`/api/people/${id}/emergency`];
-    const offered = (recorded?.body as { role?: string } | undefined)?.role === "relative";
-    if (method === "POST" && unlock && offered) {
-      unlocked.set(`${key}:${id}`, new Date(Date.now() + 72 * 3_600_000).toISOString());
-      return { status: 201, body: { ref: id } };
-    }
-    const until = unlocked.get(`${key}:${id}`);
-    if (method === "GET" && offered) {
-      return { status: 200, body: { ...(recorded!.body as object), paymentsOn: true, access: until ? { ...INVENTED_CONTACT, until } : null } };
+    const [, id, open] = emergency;
+    const recorded = r[`/api/people/${id}/emergency`]?.body as { role?: string } | undefined;
+    if (recorded?.role === "relative") {
+      if (method === "POST" && open) opened.set(`${key}:${id}`, new Date(Date.now() + 72 * 3_600_000).toISOString());
+      const until = opened.get(`${key}:${id}`);
+      if (method === "GET" || open) return { status: 200, body: { ...recorded, access: until ? { ...INVENTED_CONTACT, until } : null } };
     }
   }
-  const check = url.pathname.match(/^\/api\/emergency\/unlocks\/([^/]+)\/check$/);
-  if (check) {
-    const until = unlocked.get(`${key}:${check[1]}`);
-    return until
-      ? { status: 200, body: { status: "PAID", personId: check[1], ref: check[1], access: { ...INVENTED_CONTACT, until } } }
-      : { status: 404, body: { error: "We don't have a payment with that reference." } };
+  const pass = r["/api/tree-pass"]?.body as object | undefined;
+  if (pass && method === "POST" && url.pathname === "/api/tree-pass/checkout") {
+    passes.set(key, new Date(Date.now() + 365 * 86_400_000).toISOString());
+    return { status: 201, body: { ref: "demo" } };
+  }
+  const until = passes.get(key);
+  if (until && url.pathname === "/api/tree-pass/payments/demo/check") {
+    return { status: 200, body: { status: "PAID", ref: "demo", until } };
+  }
+  if (pass && url.pathname === "/api/tree-pass") {
+    return { status: 200, body: { ...pass, paymentsOn: true, until: until ?? null, canRenew: false } };
   }
   if (method !== "GET") return { status: 403, body: { error: DEMO_NOTE } };
 
   if (url.pathname === "/api/people/search") {
     const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
-    const results = q.length < 2 ? [] : r.__searchable.filter((p) => p.displayName.toLowerCase().includes(q));
+    const results = q.length < 2 ? [] : ((until && r.__pass?.__searchable) || r.__searchable).filter((p) => p.displayName.toLowerCase().includes(q));
     return { status: 200, body: { results } };
   }
   if (url.pathname === "/api/moderation/merges" && r["/api/moderation/merges?q="]) {
@@ -92,5 +98,5 @@ export async function demoFetch(path: string, init: RequestInit, token: string |
   if (url.pathname.startsWith("/api/claims/invite/")) {
     return { status: 404, body: { error: "Invite links don't work in this demo." } };
   }
-  return r[path] ?? { status: 404, body: { error: "Not found." } };
+  return (until ? r.__pass?.[path] : undefined) ?? r[path] ?? { status: 404, body: { error: "Not found." } };
 }

@@ -50,20 +50,31 @@ Two decisions worth knowing about, both deliberately conservative:
 - **Unknown birth year is not treated as adult.** We cannot prove a living person with no recorded birth year is over 18, so they cannot go public. The cost is that a claimant supplies a birth year before opting in; deceased profiles — the main genealogical value — are unaffected.
 - **Erasure locks first, adjudicates second.** A wrongly-locked node is a reversible inconvenience; a slowly-locked one exposes someone who asked not to be listed.
 
-`npm test -w server` covers all of the above: 84 cases. `npm test -w client` covers the kinship labels, the tree layout, the duplicate-review text and the console's helpers.
+`npm test -w server` covers all of the above. `npm test -w client` covers the kinship labels, the tree layout, the duplicate-review text and the console's helpers.
 
-## Emergency contacts and payments
+## The extended tree and payments
 
-A person can leave a phone number, email and note for emergencies. It never appears on their profile. A relative in their family web can pay **US$10** through Flutterwave to see it for 72 hours, after saying what the emergency is. The person sees who looked, when and why, and can stop sharing at any time.
+Close family is free: partners, parents, grandparents, siblings, aunts and uncles, first cousins, nieces and nephews, children down to great-grandchildren, their partners, and a partner's own parents, siblings and children (`server/src/lib/kin.ts`). So is anyone you added yourself, until they claim their profile.
 
-The rules are in `server/src/lib/emergencyRules.ts`, with tests:
+A **tree pass** costs **US$10 for a year**, paid through Flutterwave, and shows further out in the same family. It doesn't renew by itself. Paying never reveals private details:
+
+- Someone living is shown only if they claimed their profile, are an adult, and agreed to be seen by distant relatives ("Distant relatives" on their own page). Everyone else living stays "Private relative", and agreement can be withdrawn at any time.
+- People who have died are shown, without the notes on how they died. Anyone recorded as dying under 18 isn't.
+- It only ever allows looking. Editing, adding, inviting, merging and emergency contacts still need close family.
+- It isn't offered to someone it would show nobody to.
+
+The rules are `mayShowInExtendedTree` in `server/src/lib/visibility.ts` and `server/src/lib/passRules.ts`, with tests. A payment counts only when Flutterwave's own record of it says it succeeded, in full, in dollars, for that pass. What the browser or a webhook says is never enough.
+
+`npm run passes -w server -- list` shows who has paid. To refund someone, refund them in the Flutterwave dashboard, then run `npm run passes -w server -- refunded <reference>`, which ends the pass. `grant <email>` gives a free year.
+
+To switch payments on, set `FLW_SECRET_KEY` and `FLW_WEBHOOK_HASH` (see [Deployment](#deployment); use test keys first). Until then, nobody can pay. The Flutterwave account must be enabled for international cards to take payments from other countries. If its dashboard passes fees to customers, they pay slightly more than $10.
+
+## Emergency contacts
+
+A person can leave a phone number, email and note for emergencies. It never appears on their profile. Close relatives can open it for 72 hours, free, after saying what the emergency is. The person sees who looked, when and why, and can stop sharing at any time. The rules are in `server/src/lib/emergencyRules.ts`, with tests:
 
 - Only the person themselves can add a contact, once they've claimed their profile and its birth year shows they're an adult. Saving it needs their explicit agreement.
-- Only relatives can buy it. A stranger can't at any price, even from a public profile, and isn't told that it exists.
-- A payment counts only when Flutterwave's own record of it says it succeeded, in full, in dollars, for that unlock. What the browser or a webhook says is never enough.
-- If the contact is withdrawn after someone paid but before they saw it, the payment is marked for a refund. `npm run refunds -w server -- list` shows them; refund each one in the Flutterwave dashboard, then run `npm run refunds -w server -- done <reference>`.
-
-To switch payments on, set `FLW_SECRET_KEY` and `FLW_WEBHOOK_HASH` (see [Deployment](#deployment); use test keys first). Until then, nobody can pay and nothing is unlocked. The Flutterwave account must be enabled for international cards to take payments from other countries. If its dashboard passes fees to customers, they pay slightly more than $10.
+- Only close family can open it, and only when every relationship between them has been confirmed. Nobody else is told that it exists, and a tree pass makes no difference.
 
 ## Stack
 
@@ -130,7 +141,7 @@ If someone already has a password account, Google with the same email does **not
 
 ## Demo build
 
-`npm run build:demo -w client` builds a standalone copy of the app into `client/dist-demo/`. It needs no server: it answers from `client/src/demo/snapshot.json`, which is a recording of the seed's invented families as each sample account (Amina, David, the moderator, and a signed-out visitor) is allowed to see them. A banner on every page says that the families are invented and nothing is saved, and lets visitors switch accounts. Every change is turned down with a note, except unlocking an emergency contact, which is acted out without taking any money.
+`npm run build:demo -w client` builds a standalone copy of the app into `client/dist-demo/`. It needs no server: it answers from `client/src/demo/snapshot.json`, which is a recording of the seed's invented families as each sample account (Amina, David, the moderator, and a signed-out visitor) is allowed to see them. A banner on every page says that the families are invented and nothing is saved, and lets visitors switch accounts. Every change is turned down with a note, except opening an emergency contact and paying for the extended tree, which are acted out without taking any money.
 
 To refresh the snapshot after changing the seed or the API, reset the database, start the API (`npm run dev`), then run `npm run demo:snapshot -w client`.
 

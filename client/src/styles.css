@@ -969,3 +969,5 @@ a.tcard:hover, a.tcard:focus-visible { box-shadow: 0 0 0 3px rgb(231 201 122 / .
 .tcard .tcard-avatar { width: 54px; height: 54px; flex: none; }
 .ftree .tcard-meta { font-size: 12px; letter-spacing: -.01em; }
 .ftree .tcard { padding-right: 8px; }
+.extended { border-left: 4px solid var(--gold, #c79a3b); }
+.extended-facts { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 14.5px; display: grid; gap: 4px; }

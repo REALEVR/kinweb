@@ -27,7 +27,7 @@ import {
  * more than those projected nodes already do.
  */
 
-const G: TreeGeometry = { cardWidth: 240, cardHeight: 88, colGap: 22, rowGap: 62 };
+const G: TreeGeometry = { cardWidth: 256, cardHeight: 88, colGap: 22, rowGap: 62 };
 /** Room on the left of the canvas for the generation labels. */
 const GUTTER = 136;
 const MIN_K = 0.35;

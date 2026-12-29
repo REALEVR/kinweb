@@ -25,11 +25,9 @@ export const env = {
   publicUrl: (process.env.PUBLIC_URL || process.env.CLIENT_ORIGIN || (isProduction ? "" : "http://localhost:5173")).replace(/\/+$/, ""),
   /** Google OAuth web client ID. Public, not a secret. Google sign-in is off without it. */
   googleClientId: process.env.GOOGLE_CLIENT_ID?.trim() || null,
-  /** How many graph hops count as "family" for FAMILY_ONLY visibility. */
-  familyDegrees: Number(process.env.FAMILY_DEGREES ?? 3),
   /**
-   * Payments for emergency contacts. Without a secret key they're simply off:
-   * nobody can pay, and nothing is unlocked.
+   * Payments for the extended tree. Without a secret key they're simply off:
+   * nobody can pay.
    */
   flutterwave: {
     secretKey: process.env.FLW_SECRET_KEY ?? "",

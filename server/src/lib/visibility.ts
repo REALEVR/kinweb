@@ -27,13 +27,22 @@ export interface PersonRecord {
   guardianUserId: string | null;
   verified: boolean;
   lockedAt: Date | null;
+  /** They agreed to be seen in relatives' extended trees. */
+  extendedVisible: boolean;
 }
 
-/** Who is asking. `relatedPersonIds` is the viewer's own connected component. */
+/** Who is asking. Built by lib/graph.ts. */
 export interface Viewer {
   userId: string | null;
-  /** Person ids the viewer is connected to in the graph (incl. their own node). */
+  /** The viewer's close family, themselves included, and whoever they added. */
   relatedPersonIds: ReadonlySet<string>;
+  /** Close family reached only through confirmed relationships. */
+  confirmedPersonIds?: ReadonlySet<string>;
+  /**
+   * Everyone around them, if they have a tree pass; otherwise empty. Being in
+   * here isn't enough to be shown: see mayShowInExtendedTree.
+   */
+  extendedPersonIds?: ReadonlySet<string>;
 }
 
 export const ANONYMOUS: Viewer = { userId: null, relatedPersonIds: new Set() };
@@ -107,6 +116,23 @@ export function effectiveTier(p: PersonRecord, now: Date = new Date()): PrivacyT
   return "FAMILY_ONLY";
 }
 
+/**
+ * Whether a tree pass may show this profile to a distant relative. This is
+ * what keeps the pass from selling people's details: someone living appears
+ * only if they claimed their profile, are an adult, and agreed to it. For
+ * everyone else living, paying changes nothing. Children who died aren't shown
+ * either; that is close family's to share.
+ */
+export function mayShowInExtendedTree(p: PersonRecord, now: Date = new Date()): boolean {
+  if (isLocked(p)) return false;
+  if (isDeceased(p)) return !(p.birthYear !== null && p.deathYear! - p.birthYear < MINOR_AGE);
+  return p.extendedVisible && p.claimedByUserId !== null && isKnownAdult(p, now);
+}
+
+function seenThroughPass(p: PersonRecord, viewer: Viewer, now: Date): boolean {
+  return !!viewer.extendedPersonIds?.has(p.id) && mayShowInExtendedTree(p, now);
+}
+
 /** Whether a profile may appear in open search results. */
 export function isSearchable(p: PersonRecord, viewer: Viewer, now: Date = new Date()): boolean {
   if (isLocked(p)) return false;
@@ -114,7 +140,7 @@ export function isSearchable(p: PersonRecord, viewer: Viewer, now: Date = new Da
   if (isKnownMinor(p, now)) return false;
   if (effectiveTier(p, now) === "PUBLIC") return true;
   // Family-only profiles surface only to people already connected to them.
-  return viewer.relatedPersonIds.has(p.id);
+  return viewer.relatedPersonIds.has(p.id) || seenThroughPass(p, viewer, now);
 }
 
 /** What a stranger sees in place of a living, family-only person's name. */
@@ -157,7 +183,8 @@ export function projectPerson(
   const tier = effectiveTier(p, now);
   const isSelf = viewer.userId !== null && p.claimedByUserId === viewer.userId;
   const isFamily = viewer.relatedPersonIds.has(p.id);
-  const full = isSelf || isFamily || tier === "PUBLIC";
+  const entitled = isSelf || isFamily || tier === "PUBLIC";
+  const full = entitled || seenThroughPass(p, viewer, now);
 
   if (!full) {
     // Known to exist (an edge points at it) but nothing personal disclosed.
@@ -197,7 +224,8 @@ export function projectPerson(
     occupation: p.occupation,
     // Where a child lives needs a guardian behind it, the same as their photo.
     residence: mayShowPhoto(p, now) ? p.residence : null,
-    deceasedNotes: p.deceasedNotes,
+    // How someone died stays with those who could already see it.
+    deceasedNotes: entitled ? p.deceasedNotes : null,
     verified: p.verified,
     claimed: p.claimedByUserId !== null,
   };
