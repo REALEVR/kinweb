@@ -11,6 +11,7 @@ import {
   mayBePublic,
   mayEditDetails,
   mayInviteToClaim,
+  mayShowInExtendedTree,
   mayShowAsMergeCandidate,
   maySpeakForInMerge,
   mayShowPhoto,
@@ -38,6 +39,7 @@ function person(over: Partial<PersonRecord> = {}): PersonRecord {
     guardianUserId: null,
     verified: false,
     lockedAt: null,
+    extendedVisible: false,
     ...over,
   };
 }
@@ -251,5 +253,41 @@ describe("merge review", () => {
   it("surfaces family and public profiles", () => {
     assert.equal(mayShowAsMergeCandidate(person(), family(["p1"]), NOW), true);
     assert.equal(mayShowAsMergeCandidate(person({ privacyTier: "PUBLIC" }), stranger, NOW), true);
+  });
+});
+
+describe("the paid extended tree", () => {
+  const pass: Viewer = { userId: "u1", relatedPersonIds: new Set(), extendedPersonIds: new Set(["p1"]) };
+  const agreed = { claimedByUserId: "u9", extendedVisible: true };
+  const ancestor = { birthYear: 1898, deathYear: 1969 };
+
+  it("shows someone living only if they claimed their profile, are an adult and agreed", () => {
+    assert.equal(projectPerson(person(agreed), pass, NOW).visibility, "FULL");
+    for (const over of [{}, { claimedByUserId: "u9" }, { extendedVisible: true }, { ...agreed, birthYear: 2012 }, { ...agreed, birthYear: null }]) {
+      const v = projectPerson(person(over), pass, NOW);
+      assert.equal(v.visibility, "LIMITED", JSON.stringify(over));
+      assert.equal(v.displayName, PRIVATE_NAME);
+      assert.equal(isSearchable(person(over), pass, NOW), false);
+    }
+    assert.equal(projectPerson(person({ ...agreed, lockedAt: NOW }), pass, NOW).visibility, "LOCKED");
+  });
+  it("shows ancestors, without how they died, and not children who died", () => {
+    const v = projectPerson(person({ ...ancestor, deceasedNotes: "Long illness." }), pass, NOW);
+    assert.equal(v.visibility, "FULL");
+    assert.equal(v.visibility === "FULL" && v.deceasedNotes, null);
+    assert.equal(mayShowInExtendedTree(person({ birthYear: 1950, deathYear: 1957 }), NOW), false);
+  });
+  it("shows nothing extra without a pass, or outside your own family", () => {
+    for (const viewer of [ANONYMOUS, { userId: "u1", relatedPersonIds: new Set<string>() }, { ...pass, extendedPersonIds: new Set(["someone else"]) }]) {
+      assert.equal(projectPerson(person(agreed), viewer, NOW).visibility, "LIMITED");
+      assert.equal(projectPerson(person(ancestor), viewer, NOW).visibility, "LIMITED");
+    }
+  });
+  it("never lets a payment edit, extend, invite or merge", () => {
+    const p = { ...person(), addedByUserId: "u9" };
+    assert.equal(mayAddRelativeTo(p, pass), false);
+    assert.equal(mayEditDetails(p, pass), false);
+    assert.equal(mayInviteToClaim(p, pass, NOW), false);
+    assert.equal(maySpeakForInMerge(p, pass), false);
   });
 });

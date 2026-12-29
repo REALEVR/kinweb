@@ -19,12 +19,15 @@ export const env = {
   isProduction,
   port: Number(process.env.PORT ?? 4000),
   jwtSecret: required("JWT_SECRET", DEV_SECRET),
-  clientOrigin: required("CLIENT_ORIGIN", "http://localhost:5173"),
-  /** How many graph hops count as "family" for FAMILY_ONLY visibility. */
-  familyDegrees: Number(process.env.FAMILY_DEGREES ?? 3),
+  /** Another site allowed to call the API. False in production unless set: the server serves the client itself. */
+  clientOrigin: process.env.CLIENT_ORIGIN || (isProduction ? false : "http://localhost:5173"),
+  /** This site's own address, for sending people back from Flutterwave's payment page. */
+  publicUrl: (process.env.PUBLIC_URL || process.env.CLIENT_ORIGIN || (isProduction ? "" : "http://localhost:5173")).replace(/\/+$/, ""),
+  /** Google OAuth web client ID. Public, not a secret. Google sign-in is off without it. */
+  googleClientId: process.env.GOOGLE_CLIENT_ID?.trim() || null,
   /**
-   * Payments for emergency contacts. Without a secret key they're simply off:
-   * nobody can pay, and nothing is unlocked.
+   * Payments for the extended tree. Without a secret key they're simply off:
+   * nobody can pay.
    */
   flutterwave: {
     secretKey: process.env.FLW_SECRET_KEY ?? "",

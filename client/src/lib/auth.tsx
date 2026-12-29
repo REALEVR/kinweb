@@ -8,6 +8,7 @@ interface AuthState {
   ready: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, displayName: string) => Promise<void>;
+  signInWithGoogle: (credential: string) => Promise<void>;
   signOut: () => void;
 }
 
@@ -42,13 +43,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(d.user);
   }, []);
 
+  const signInWithGoogle = useCallback(async (credential: string) => {
+    const d = await api<{ user: User; token: string }>("/api/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ credential }),
+    });
+    setToken(d.token);
+    setUser(d.user);
+  }, []);
+
   const signOut = useCallback(() => {
     setToken(null);
     setUser(null);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, ready, signIn, register, signOut }}>
+    <AuthContext.Provider value={{ user, ready, signIn, register, signInWithGoogle, signOut }}>
       {children}
     </AuthContext.Provider>
   );

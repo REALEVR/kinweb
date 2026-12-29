@@ -130,6 +130,10 @@ export interface ProfileResponse {
   canInvite: boolean;
   privacyTier?: string;
   effectiveTier?: string;
+  /** Yours only: whether you agreed to be seen by distant relatives. */
+  extendedVisible?: boolean;
+  /** A distant relative the paid extended tree would show. */
+  inExtendedTree?: boolean;
 }
 
 /** One profile in a possible-duplicate pair, as the viewer may see it. */
@@ -172,13 +176,21 @@ export function age(p: PersonView, thisYear = new Date().getFullYear()): string 
 }
 
 export interface EmergencyContact { phone: string | null; email: string | null; note: string | null }
-export interface EmergencyPrice { amount: number; currency: string; hours: number }
 
 export type EmergencyState =
   | { role: "none" }
   | { role: "owner-blocked" }
-  | { role: "owner"; price: EmergencyPrice; contact: EmergencyContact | null; seenBy: { id: string; name: string; reason: string; at: string }[] }
-  | { role: "relative"; price: EmergencyPrice; paymentsOn: boolean; access: (EmergencyContact & { until: string }) | null };
+  | { role: "owner"; hours: number; contact: EmergencyContact | null; seenBy: { id: string; name: string; reason: string; at: string }[] }
+  | { role: "relative"; hours: number; access: (EmergencyContact & { until: string }) | null };
+
+/** The paid extended tree: what it costs, what it would open, and until when it's open. */
+export interface TreePass {
+  price: { amount: number; currency: string; days: number };
+  paymentsOn: boolean;
+  until: string | null;
+  canRenew: boolean;
+  opens: { older: number; living: number };
+}
 
 export function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");

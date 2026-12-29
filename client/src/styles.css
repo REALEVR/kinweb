@@ -259,6 +259,9 @@ a.card:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
 .form { display: grid; gap: 16px; }
 .form label { display: block; font-size: 14.5px; font-weight: 600; }
 .form label > input:not([type="checkbox"]):not([type="radio"]), .form label > textarea { display: block; margin-top: 7px; }
+.google-button { color-scheme: light; }
+.or { display: flex; align-items: center; gap: 12px; margin: 16px 0; color: var(--muted); font-size: 14px; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
 .form label > input + .hint, .form label > textarea + .hint { display: block; margin-top: 6px; }
 .form fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
 .form legend { font-size: 14.5px; font-weight: 600; padding: 0; margin-bottom: 8px; }
@@ -966,3 +969,5 @@ a.tcard:hover, a.tcard:focus-visible { box-shadow: 0 0 0 3px rgb(231 201 122 / .
 .tcard .tcard-avatar { width: 54px; height: 54px; flex: none; }
 .ftree .tcard-meta { font-size: 12px; letter-spacing: -.01em; }
 .ftree .tcard { padding-right: 8px; }
+.extended { border-left: 4px solid var(--gold, #c79a3b); }
+.extended-facts { margin: 10px 0 0; padding-left: 20px; color: var(--muted); font-size: 14.5px; display: grid; gap: 4px; }

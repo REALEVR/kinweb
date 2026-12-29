@@ -11,6 +11,8 @@
 
 generator client {
   provider = "prisma-client-js"
+  // The second one is AWS Lambda's Linux.
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
@@ -21,7 +23,10 @@ datasource db {
 model User {
   id           String   @id @default(cuid())
   email        String   @unique
-  passwordHash String
+  /// Null for accounts made with Google.
+  passwordHash String?
+  /// Google's permanent account id. Emails can change; this does not.
+  googleId     String?  @unique
   displayName  String
   createdAt    DateTime @default(now())
 
@@ -43,8 +48,9 @@ model User {
   erasuresResolved  ErasureRequest[]           @relation("ErasureResolvedBy")
   moderationActions ModerationAction[]
   emergencyContact  EmergencyContact?
-  unlocksBought     EmergencyUnlock[]          @relation("UnlockBuyer")
-  unlocksOfMine     EmergencyUnlock[]          @relation("UnlockOwner")
+  emergencyLooks    EmergencyLook[]            @relation("LookViewer")
+  looksAtMine       EmergencyLook[]            @relation("LookOwner")
+  treePasses        TreePass[]
 }
 
 /// One real person. May exist without ever having consented — that is the whole
@@ -76,6 +82,10 @@ model Person {
   /// FAMILY_ONLY | PUBLIC | LOCKED. Never defaults to PUBLIC, for anyone.
   /// LOCKED is the end state of an honoured erasure request.
   privacyTier String @default("FAMILY_ONLY")
+
+  /// The claimant agreed that distant relatives with a tree pass may see this
+  /// profile. Off unless they turn it on; see mayShowInExtendedTree.
+  extendedVisible Boolean @default(false)
 
   claimedByUserId String?
   claimedBy       User?     @relation("PersonClaimant", fields: [claimedByUserId], references: [id])
@@ -110,7 +120,7 @@ model Person {
   erasureRequests  ErasureRequest[]
   mergeAsA         MergeSuggestion[] @relation("MergeA")
   mergeAsB         MergeSuggestion[] @relation("MergeB")
-  unlocks          EmergencyUnlock[]
+  emergencyLooks   EmergencyLook[]
 
   @@index([privacyTier])
   @@index([displayName])
@@ -274,7 +284,7 @@ model MergeApproval {
 
 /// How to reach someone in an emergency. Belongs to the account, not the
 /// profile: only the person themselves can add it, and saving it is their
-/// agreement that a relative may pay to see it. Deleting it withdraws that.
+/// agreement that close relatives may open it. Deleting it withdraws that.
 /// Never returned with a profile; see lib/emergency.ts, the only reader.
 model EmergencyContact {
   userId    String   @id
@@ -287,32 +297,49 @@ model EmergencyContact {
   updatedAt DateTime @updatedAt
 }
 
-/// One payment to see one person's emergency contact, for a limited time.
-/// Also the record its owner sees of who looked, when and why.
-model EmergencyUnlock {
+/// One relative opening one person's emergency contact, for a limited time.
+/// Its owner sees who looked, when and why.
+model EmergencyLook {
+  id        String   @id @default(cuid())
+  viewerId  String
+  viewer    User     @relation("LookViewer", fields: [viewerId], references: [id])
+  ownerId   String
+  owner     User     @relation("LookOwner", fields: [ownerId], references: [id])
+  personId  String
+  person    Person   @relation(fields: [personId], references: [id])
+  reason    String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([viewerId, personId])
+  @@index([ownerId])
+}
+
+/// One payment for a year of the extended tree. Doesn't renew by itself.
+model TreePass {
   /// Sent to Flutterwave as tx_ref.
   id          String    @id
-  buyerId     String
-  buyer       User      @relation("UnlockBuyer", fields: [buyerId], references: [id])
-  ownerId     String
-  owner       User      @relation("UnlockOwner", fields: [ownerId], references: [id])
-  personId    String
-  person      Person    @relation(fields: [personId], references: [id])
-  reason      String
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
   amountCents Int
   currency    String
-  /// PENDING | PAID | REFUND_DUE (paid, but the contact was withdrawn before
-  /// it was ever shown) | REFUNDED
+  /// PENDING | PAID | REFUNDED
   status      String    @default("PENDING")
   /// Flutterwave's transaction id, needed to refund it.
   providerId  String?   @unique
   createdAt   DateTime  @default(now())
   paidAt      DateTime?
   expiresAt   DateTime?
-  /// First time the contact was actually shown.
-  viewedAt    DateTime?
 
-  @@index([buyerId, personId])
-  @@index([ownerId])
-  @@index([status])
+  @@index([userId, status])
+}
+
+/// Counters for the rate limiter. Shared, because Lambda runs several copies of
+/// the server at once. Keys are keyed hashes, never raw IP addresses.
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
 }

@@ -1,9 +1,10 @@
 /** The two Flutterwave v3 calls we make: open a hosted checkout, check a charge. */
 import { timingSafeEqual, createHash } from "node:crypto";
 import { env } from "./env";
-import type { VerifiedCharge } from "./emergencyRules";
+import type { VerifiedCharge } from "./passRules";
 
-export const paymentsOn = () => !!env.flutterwave.secretKey;
+/** Both are needed: without our own address nobody could come back to what they paid for. */
+export const paymentsOn = () => !!env.flutterwave.secretKey && !!env.publicUrl;
 
 export class PaymentProviderError extends Error {}
 
@@ -37,8 +38,7 @@ export async function openCheckout(o: {
       currency: o.currency,
       redirect_url: o.redirectUrl,
       customer: { email: o.email, name: o.name },
-      // Says nothing about whose contact it is: that isn't Flutterwave's to know.
-      customizations: { title: "My Family Tree", description: "Emergency contact access" },
+      customizations: { title: "My Family Tree", description: "Extended family tree, one year" },
     }),
   });
   const link = String(data.link ?? "");

@@ -1,14 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
-import { api, firstName, type EmergencyContact as Contact, type EmergencyPrice, type EmergencyState, type PersonView } from "../lib/api";
+import { api, firstName, type EmergencyContact as Contact, type EmergencyState, type PersonView } from "../lib/api";
 
-const money = (p: EmergencyPrice) =>
-  new Intl.NumberFormat("en-US", { style: "currency", currency: p.currency, minimumFractionDigits: 0 }).format(p.amount);
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /**
  * Emergency contact on a profile. Its owner adds and withdraws it here;
- * relatives pay to see it. Anyone else sees nothing at all, not even that
+ * close relatives open it by saying why. Anyone else sees nothing at all, not even that
  * there is one.
  */
 export function EmergencyPanel({ person }: { person: PersonView }) {
@@ -33,10 +30,10 @@ export function EmergencyPanel({ person }: { person: PersonView }) {
   }
   return state.role === "owner"
     ? <OwnerPanel personId={person.id} state={state} onChange={setState} />
-    : <RelativePanel person={person} state={state} />;
+    : <RelativePanel person={person} state={state} onChange={setState} />;
 }
 
-export function ContactDetails({ contact, until }: { contact: Contact; until: string }) {
+function ContactDetails({ contact, until }: { contact: Contact; until: string }) {
   return (
     <div className="emergency-open">
       <dl className="facts">
@@ -49,25 +46,23 @@ export function ContactDetails({ contact, until }: { contact: Contact; until: st
   );
 }
 
-function RelativePanel({ person, state }: { person: PersonView; state: Extract<EmergencyState, { role: "relative" }> }) {
+function RelativePanel({ person, state, onChange }: {
+  person: PersonView; state: Extract<EmergencyState, { role: "relative" }>; onChange: (s: EmergencyState) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const navigate = useNavigate();
   const name = firstName(person.displayName);
-  const cost = money(state.price);
 
-  async function pay(e: FormEvent) {
+  async function show(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const d = await api<{ ref: string; link?: string }>(`/api/people/${person.id}/emergency/unlock`, {
+      onChange(await api<EmergencyState>(`/api/people/${person.id}/emergency/open`, {
         method: "POST", body: JSON.stringify({ reason: reason.trim() }),
-      });
-      if (d.link) window.location.assign(d.link);
-      else navigate(`/emergency/return?tx_ref=${d.ref}`); // the demo, which takes no money
+      }));
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
@@ -78,31 +73,23 @@ function RelativePanel({ person, state }: { person: PersonView; state: Extract<E
     <section className="panel emergency" id="emergency">
       <div className="panel-head">
         <h2 className="h2">Emergency contact</h2>
-        {!state.access && !open && state.paymentsOn && <button onClick={() => setOpen(true)}>Unlock for {cost}</button>}
+        {!state.access && !open && <button onClick={() => setOpen(true)}>Open contact details</button>}
       </div>
       {state.access ? <ContactDetails contact={state.access} until={state.access.until} /> : (
         <>
-          <p>
-            {name} has left contact details for relatives to use in an emergency. Unlocking them costs {cost} and
-            lasts {state.price.hours} hours.
-          </p>
+          <p>{name} has left contact details for close family to use in an emergency. Opening them is free.</p>
           <p className="emergency-first">If someone is in danger now, call your local emergency number first.</p>
-          {!state.paymentsOn && <p className="meta">Payments aren't switched on yet, so this can't be unlocked.</p>}
           {open && (
-            <form className="form" onSubmit={pay}>
+            <form className="form" onSubmit={show}>
               <label>
                 What's the emergency?
                 <textarea rows={2} required minLength={10} maxLength={300} value={reason} autoFocus
                   onChange={(e) => setReason(e.target.value)} />
-                <span className="hint">{name} will see your name, this reason and the time.</span>
+                <span className="hint">{name} will see your name, this reason and the time. You can see the details for {state.hours} hours.</span>
               </label>
-              <p className="meta">
-                You pay on Flutterwave's page, from any country it accepts. We send Flutterwave your name and email for
-                the receipt, and don't tell it whose details these are.
-              </p>
               {error && <p className="err" role="alert">{error}</p>}
               <div className="row-actions row-actions-start">
-                <button type="submit" disabled={busy || reason.trim().length < 10}>{busy ? "Opening payment…" : `Pay ${cost}`}</button>
+                <button type="submit" disabled={busy || reason.trim().length < 10}>{busy ? "Opening…" : "Show contact details"}</button>
                 <button type="button" className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
               </div>
             </form>
@@ -123,7 +110,6 @@ function OwnerPanel({ personId, state, onChange }: {
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const cost = money(state.price);
 
   async function run(action: () => Promise<EmergencyState>) {
     setBusy(true);
@@ -160,10 +146,10 @@ function OwnerPanel({ personId, state, onChange }: {
             {state.contact.email && <div><dt>Email</dt><dd>{state.contact.email}</dd></div>}
             {state.contact.note && <div><dt>Note</dt><dd>{state.contact.note}</dd></div>}
           </dl>
-          <p className="meta">Hidden from everyone. A relative can pay {cost} to see it for {state.price.hours} hours, and you'll see who did and why.</p>
+          <p className="meta">Not on your profile. Close relatives can open it for {state.hours} hours by saying what the emergency is, and you'll see who did and why.</p>
         </>
       ) : (
-        <p className="meta">Not shared. If you add one, relatives in your family web can pay {cost} to see it in an emergency.</p>
+        <p className="meta">Not shared. If you add one, close relatives can open it in an emergency, free.</p>
       ))}
       {editing && (
         <form className="form" onSubmit={save}>
@@ -180,7 +166,7 @@ function OwnerPanel({ personId, state, onChange }: {
           </label>
           <label className="check">
             <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} required />
-            I agree that any relative in my family web can see these details by paying {cost}. I can stop sharing at any time.
+            I agree that any of my close relatives can open these details in an emergency. I can stop sharing at any time.
           </label>
           {error && <p className="err" role="alert">{error}</p>}
           <div className="row-actions row-actions-start">

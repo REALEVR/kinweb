@@ -85,7 +85,7 @@ export function HomePage() {
       <section className="promises" id="privacy" aria-labelledby="privacy-title">
         <h2 className="h2" id="privacy-title">Privacy that protects the living</h2>
         <div className="promise-grid">
-          <div className="promise"><strong>Family-only by default</strong><p>Every new profile is visible only to that person's relatives. Going public is the person's own choice.</p></div>
+          <div className="promise"><strong>Family-only by default</strong><p>Every new profile is visible only to that person's close family. Being seen by distant relatives, or by everyone, is the person's own choice.</p></div>
           <div className="promise"><strong>Living people stay private</strong><p>Outside the family, a living relative shows as “Private relative” — no name, no dates.</p></div>
           <div className="promise"><strong>Children are never public</strong><p>Under-18s are never searchable or public, and their photos need a guardian's account.</p></div>
           <div className="promise"><strong>You can always leave</strong><p>Anyone can have a profile about them hidden at once — even without an account. <Link to="/remove">How removal works</Link>.</p></div>

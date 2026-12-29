@@ -24,6 +24,7 @@ export function erasedPersonData() {
     residence: null,
     deceasedNotes: null,
     privacyTier: "LOCKED",
+    extendedVisible: false,
     claimedByUserId: null,
     claimedAt: null,
     guardianUserId: null,
